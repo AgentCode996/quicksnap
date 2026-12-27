@@ -16,16 +16,26 @@ var ocrMode, ocrDragging bool
 var ocrWords []ocrWord
 var ocrAnchor, ocrEnd = -1, -1
 var ocrHint string
+var ocrRevision uint64
+var ocrFingerprint [32]byte
+var ocrCancel context.CancelFunc
 
 type inlineOCRResult struct {
-	source *image.RGBA
-	words  []ocrWord
-	err    error
+	source      *image.RGBA
+	revision    uint64
+	fingerprint [32]byte
+	words       []ocrWord
+	err         error
 }
 
 var inlineOCRDone = make(chan inlineOCRResult, 1)
 
 func resetInlineOCR() {
+	ocrRevision++
+	if ocrCancel != nil {
+		ocrCancel()
+		ocrCancel = nil
+	}
 	if ocrDragging {
 		call(u, "ReleaseCapture")
 	}
@@ -34,6 +44,13 @@ func resetInlineOCR() {
 	ocrWords = nil
 	ocrAnchor, ocrEnd = -1, -1
 	ocrHint = ""
+}
+func invalidateOCRForMarkChange() {
+	resetInlineOCR()
+	invalidate(editor)
+}
+func ocrMatchesCurrent() bool {
+	return base != nil && active == nil && ocrFingerprint == markFingerprint(marks)
 }
 func leaveOCRMode() {
 	if ocrDragging {
@@ -48,16 +65,29 @@ func runInlineOCR(target func() (string, error)) {
 	if busy || base == nil || editor == 0 {
 		return
 	}
+	source, exportErr := canonicalExportImage()
+	if exportErr != nil {
+		ocrHint = exportErr.Error()
+		ocrMode = true
+		invalidate(editor)
+		return
+	}
 	busy = true
 	ocrMode = true
 	ocrWords = nil
 	ocrAnchor, ocrEnd = -1, -1
 	ocrHint = "本地识别中，请稍候…"
-	source := base
-	// Base pixels are immutable after capture; marks are rendered separately.
+	originalIdentity := base
+	ocrRevision++
+	revision := ocrRevision
+	fingerprint := markFingerprint(marks)
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	ocrCancel = cancel
+	// OCR receives only the canonical masked image, never base.
 	invalidate(editor)
 	go func() {
-		result := inlineOCRResult{source: source}
+		result := inlineOCRResult{source: originalIdentity, revision: revision, fingerprint: fingerprint}
+		defer cancel()
 		defer func() { inlineOCRDone <- result; call(u, "PostMessageW", hwnd, uintptr(appMsg), 0, 0) }()
 		exe, e := target()
 		if e != nil {
@@ -70,8 +100,6 @@ func runInlineOCR(target func() (string, error)) {
 			result.err = e
 			return
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
-		defer cancel()
 		cmd := exec.CommandContext(ctx, exe, "stdin", "stdout", "--tessdata-dir", filepath.Join(filepath.Dir(exe), "tessdata"), "-l", "chi_sim+eng", "--psm", "6", "-c", "tessedit_create_tsv=1")
 		cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000}
 		cmd.Stdin = &encoded
@@ -91,9 +119,12 @@ func finishInlineOCR() {
 	default:
 		return
 	}
-	if editor == 0 || base != result.source {
+	ocrCancel = nil
+	if editor == 0 || base != result.source || !ocrMatchesRevision(result.revision, ocrRevision, result.fingerprint, marks) || active != nil {
+		invalidate(editor)
 		return
 	}
+	ocrFingerprint = result.fingerprint
 	ocrWords = result.words
 	if result.err != nil {
 		ocrHint = "识别失败：" + result.err.Error()
@@ -144,6 +175,13 @@ func stopOCRSelect(p image.Point) bool {
 	return true
 }
 func copyOCRText(all bool) {
+	if !ocrMatchesCurrent() {
+		resetInlineOCR()
+		ocrMode = true
+		ocrHint = "标注已改变，请重新识别遮挡后的文字"
+		invalidate(editor)
+		return
+	}
 	a, b := ocrAnchor, ocrEnd
 	if all {
 		a, b = 0, len(ocrWords)-1
@@ -162,7 +200,7 @@ func copyOCRText(all bool) {
 	invalidate(editor)
 }
 func drawOCRSelection(im *image.RGBA, src, dst image.Rectangle) {
-	if !ocrMode {
+	if !ocrMode || !ocrMatchesCurrent() {
 		return
 	}
 	// Draw an unobtrusive outline; blend a blue highlight into a private
@@ -186,7 +224,7 @@ func drawOCRSelection(im *image.RGBA, src, dst image.Rectangle) {
 	}
 }
 func drawOCRBoxes(dc uintptr) {
-	if !ocrMode || base == nil {
+	if !ocrMode || base == nil || !ocrMatchesCurrent() {
 		return
 	}
 	for _, v := range ocrWords {

@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"image"
-	"image/color"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -486,7 +485,11 @@ func utfBytes(s string) []byte {
 	return b
 }
 func copyImage(c, file bool) {
-	im := renderMarks(base, marks)
+	im, exportErr := canonicalExportImage()
+	if exportErr != nil {
+		msg(exportErr.Error())
+		return
+	}
 	var e Encoded
 	var err error
 	if c {
@@ -528,7 +531,12 @@ func copyImage(c, file bool) {
 	closeEditor()
 }
 func saveImage() {
-	b, e := original(renderMarks(base, marks))
+	im, exportErr := canonicalExportImage()
+	if exportErr != nil {
+		msg(exportErr.Error())
+		return
+	}
+	b, e := original(im)
 	if e != nil {
 		msg(e.Error())
 		return
@@ -638,6 +646,10 @@ func wndProc(h uintptr, m uint32, wp, lp uintptr) uintptr {
 		}
 		return 0
 	case 0x0100:
+		if h == editor && wp == 'Z' && call(u, "GetKeyState", 0x11)&0x8000 != 0 && !busy && active == nil {
+			undoAnnotation()
+			return 0
+		}
 		if h == editor && ocrMode && wp == 'C' && call(u, "GetKeyState", 0x11)&0x8000 != 0 {
 			copyOCRText(false)
 			return 0
@@ -677,7 +689,9 @@ func wndProc(h uintptr, m uint32, wp, lp uintptr) uintptr {
 				return 0
 			}
 			if p.In(preview) {
-				active = &Mark{Kind: markKind, Points: []image.Point{editorPoint(p)}, Color: color.RGBA{255, 50, 67, 255}, Width: 4}
+				if beginAnnotation(p) {
+					return 0
+				}
 				call(u, "SetCapture", h)
 			}
 		} else if h == hwnd {
@@ -709,6 +723,10 @@ func wndProc(h uintptr, m uint32, wp, lp uintptr) uintptr {
 		}
 		return 0
 	case 0x0215: // WM_CAPTURECHANGED
+		if h == editor && active != nil {
+			active = nil
+			invalidate(h)
+		}
 		if h == editor && ocrDragging {
 			ocrDragging = false
 			invalidate(h)
@@ -728,8 +746,11 @@ func wndProc(h uintptr, m uint32, wp, lp uintptr) uintptr {
 			return 0
 		} else if h == editor && active != nil {
 			addActivePoint(p)
-			marks = append(marks, *active)
+			m := *active
 			active = nil
+			if m.Kind != "redact" && m.Kind != "mosaic" || len(m.Points) >= 2 {
+				appendAnnotation(m)
+			}
 			call(u, "ReleaseCapture")
 			invalidate(h)
 		}

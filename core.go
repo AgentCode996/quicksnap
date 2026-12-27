@@ -14,7 +14,7 @@ import (
 	"math"
 )
 
-const Version = "1.0.12"
+const Version = "1.0.13"
 const Product = "QuickSnap 轻截公开版"
 
 type Config struct {
@@ -231,6 +231,7 @@ func prettySize(n int) string {
 }
 
 type Mark struct {
+	Text   string
 	Kind   string
 	Points []image.Point
 	Color  color.RGBA
@@ -277,6 +278,13 @@ func line(im *image.RGBA, a, b image.Point, c color.RGBA, width int) {
 func renderMarks(base *image.RGBA, marks []Mark) *image.RGBA {
 	out := cloneRGBA(base)
 	for _, m := range marks {
+		if isPrivacyMask(m) {
+			continue
+		}
+		if (m.Kind == "text" || m.Kind == "number") && len(m.Points) > 0 {
+			renderTextMark(out, m)
+			continue
+		}
 		if len(m.Points) < 2 {
 			continue
 		}
@@ -302,6 +310,12 @@ func renderMarks(base *image.RGBA, marks []Mark) *image.RGBA {
 			for i := 1; i < len(m.Points); i++ {
 				line(out, m.Points[i-1], m.Points[i], m.Color, w)
 			}
+		}
+	}
+	// Masks are rendered last, regardless of annotation order.
+	for _, m := range marks {
+		if isPrivacyMask(m) {
+			renderPrivacyMask(out, m)
 		}
 	}
 	return out

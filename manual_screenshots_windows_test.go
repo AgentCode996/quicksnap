@@ -163,10 +163,26 @@ func TestManualScreenshots(t *testing.T) {
 	saveWindow(editor, "04-editor-markup.png")
 	execUI(func() {
 		ocrMode = true
+		ocrFingerprint = markFingerprint(marks)
 		ocrWords = []ocrWord{{Box: image.Rect(50, 142, 174, 179), Line: [4]int{1, 1, 1, 1}, Text: "示例文字"}, {Box: image.Rect(190, 142, 300, 179), Line: [4]int{1, 1, 1, 1}, Text: "12.345"}, {Box: image.Rect(312, 142, 368, 179), Line: [4]int{1, 1, 1, 1}, Text: "mm"}}
 		ocrAnchor, ocrEnd = 0, 1
 		ocrHint = "合成示例 · 选择文字后 Ctrl+C 复制"
 		invalidate(editor)
 	})
 	saveWindow(editor, "05-editor-ocr.png")
+	execUI(func() {
+		leaveOCRMode()
+		marks = []Mark{
+			{Kind: "rect", Points: []image.Point{image.Pt(42, 209), image.Pt(251, 318)}, Color: color.RGBA{255, 50, 67, 255}, Width: 4},
+			{Kind: "redact", Points: []image.Point{image.Pt(42, 134), image.Pt(185, 187)}, Color: color.RGBA{0, 0, 0, 255}, Width: 4},
+			{Kind: "mosaic", Points: []image.Point{image.Pt(190, 134), image.Pt(375, 187)}, Color: color.RGBA{255, 255, 255, 255}, Width: 4},
+			{Kind: "text", Points: []image.Point{image.Pt(388, 135)}, Color: color.RGBA{255, 210, 40, 255}, Width: 4, Text: "合成注释"},
+			{Kind: "number", Points: []image.Point{image.Pt(90, 250)}, Color: color.RGBA{255, 50, 67, 255}, Width: 4, Text: "1"},
+			{Kind: "number", Points: []image.Point{image.Pt(300, 250)}, Color: color.RGBA{41, 139, 245, 255}, Width: 4, Text: "2"},
+		}
+		invalidateOCRForMarkChange()
+		markKind = "redact"
+		invalidate(editor)
+	})
+	saveWindow(editor, "06-editor-privacy-annotation.png")
 }

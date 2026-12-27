@@ -60,7 +60,7 @@ func TestCompression(t *testing.T) {
 func TestMarkers(t *testing.T) {
 	im := sample(80, 80)
 	red := color.RGBA{255, 0, 0, 255}
-	out := renderMarks(im, []Mark{{"rect", []image.Point{image.Pt(10, 10), image.Pt(50, 50)}, red, 3}})
+	out := renderMarks(im, []Mark{{Kind: "rect", Points: []image.Point{image.Pt(10, 10), image.Pt(50, 50)}, Color: red, Width: 3}})
 	if out.RGBAAt(10, 10) != red {
 		t.Fatal("missing mark")
 	}
