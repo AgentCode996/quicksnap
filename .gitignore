@@ -1,0 +1,12 @@
+*.exe
+*.dll
+*.traineddata
+*.zip
+*.bundle
+release/
+dist/
+stage/
+verify/
+ocr-test/
+ocr_payload.zip
+config.json

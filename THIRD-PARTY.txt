@@ -1,0 +1,8 @@
+QuickSnap public edition third-party notices
+
+- Go standard library and runtime: Copyright The Go Authors. BSD-style license included as third-party/Go-LICENSE; https://go.dev/LICENSE.
+- Optional separately installed Tesseract OCR: https://github.com/tesseract-ocr/tesseract , Apache-2.0 (and respective upstream dependencies). QuickSnap does not redistribute any OCR runtime DLL, executable, installer, model, or training data. User obtains it from the upstream source and accepts the upstream terms independently.
+- Optional language data: https://github.com/tesseract-ocr/tessdata_fast , Apache-2.0. Not bundled.
+- Inno Setup 6.7.4, by Jordan Russell and Martijn Laan; compiler used only in Windows CI for generated installation packages. Official license: https://raw.githubusercontent.com/jrsoftware/issrc/is-6_7_4/license.txt ; official project: https://jrsoftware.org/inno-setup. Its copyrights and notices remain intact; compiler installer not redistributed.
+- Application icons are original QuickSnap artwork.
+The PolyForm Noncommercial license applies to QuickSnap-owned source only, not to third-party software.

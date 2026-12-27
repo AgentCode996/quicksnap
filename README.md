@@ -1,0 +1,41 @@
+# QuickSnap 轻截公开版 v1.0.0
+
+Windows x64 本地截图工具。全局快捷键截取任意矩形区域，编辑后直接复制原图或压缩图；支持 GIF、标注、主题、离线可选 OCR。公开版为独立项目，不包含第三方 OCR 二进制安装包，也不会自动下载 OCR。
+
+## 下载与安装
+
+从公开发行页 https://github.com/AgentCode996/quicksnap-public/releases 下载（发行完成后可用）：
+- 推荐双击 Setup.exe，当前用户中文向导，可选择桌面/开始菜单快捷方式。
+- 便携 ZIP：完整解压，直接打开 QuickSnap.exe，无需安装。
+- 下载前确认发行来源，通过 SHA256SUMS.txt 校验。程序与安装器暂无本项目代码签名。
+- 公开版使用独立用户配置目录 QuickSnapPublic；安装路径为当前用户的 Programs/QuickSnapPublic，不覆盖其他安装。
+
+## 使用
+
+- Ctrl+Alt+A 框选截图，支持冻结右键菜单与多显示器；Esc 取消。
+- 编辑器图标工具栏支持矩形、箭头、画笔、撤销、复制原图、压缩复制、压缩文件、保存 PNG、文字识别、动图与关闭。标注采用内存双缓冲。
+- 压缩依据实际编码字节选择 PNG/JPEG，必要时调整质量/尺寸。粘贴的实际字节受目标应用影响；“压缩文件”用于粘贴压缩文件本身。
+- Ctrl+Alt+G 框选录制 GIF，再按一次停止，最多 15 秒（约 5fps）。
+- 浅色、深色、跟随系统主题与开机启动均为可选设置。公开 GitHub 更新通过匿名 HTTPS 检查，无需 GitHub 登录、不会读取 Git 凭据，用户确认下载并验证 SHA256 后自行运行升级。
+- 截图、压缩、GIF、标注和 OCR 均在本机处理，不上传截图。
+
+## 可选离线 OCR：自行安装第三方引擎
+
+公开版不会再分发 Tesseract 或任何第三方 DLL/模型；未安装 OCR 不影响截图、标注、压缩及 GIF。
+
+1. 从 Tesseract 项目官方安装说明 https://tesseract-ocr.github.io/tessdoc/Installation.html 和官方发行页 https://github.com/tesseract-ocr/tesseract/releases 获取 Windows OCR 引擎。自行阅读其许可、核对发布者并安装，不要从不明下载站获取。
+2. 安装简体中文（chi_sim）和英文（eng）语言数据。如果安装器没有提供，可自行从官方 https://github.com/tesseract-ocr/tessdata_fast 获取对应的 chi_sim.traineddata、eng.traineddata，放入 tesseract.exe 同级的 tessdata 目录，遵守其许可。
+3. QuickSnap 在常见安装路径检测已安装的 tesseract.exe。点击编辑工具栏“文字”时，如未找到可手动选择已安装的 tesseract.exe；程序会检查本地语言数据。每次识别仅将当前选区临时文件交给本地引擎，识别完成删除临时文件，不使用云端 OCR。
+4. 文字识别结果可能有误，请人工核对工程数字、单位与关键内容。OCR 引擎及语言数据由用户独立安装、管理与更新。
+
+## 许可与商业授权
+
+本项目自有源码按 **PolyForm Noncommercial License 1.0.0** 提供，详见未经修改的官方 [LICENSE](LICENSE) 和 [NOTICE](NOTICE)。个人研究、学习、爱好及符合许可证条件的非商业、公益和教育用途可使用；具体权利义务以正式许可文本为准。
+
+**任何许可证未授权的商业使用，须另行取得 SimpleAI / AgentCode996 的授权。** 请通过本项目 GitHub Issues 或 [GitHub 组织主页](https://github.com/AgentCode996) 联系权利人，未获得授权前不得将软件用于商业用途。不要在公开 Issue 中填写私人联系方式或商业机密。
+
+本项目是源码公开、非商业许可软件，并非 OSI 定义的开放源代码许可证。第三方软件保留各自许可，不受本项目非商业许可的重新许可；详见 [THIRD-PARTY.txt](THIRD-PARTY.txt)。
+
+## 云端构建与边界
+
+使用官方 Go 1.23.12；Windows CI 执行核心测试、合成 GDI 测试、交叉构建、压缩包及正式安装器自检。无 OCR DLL 或模型进入 Git 历史与发行包。真实 Windows 桌面交互、外部 OCR 引擎与特定 GPU/应用菜单兼容性须实机验证。安全桌面与受保护内容不保证可抓取。

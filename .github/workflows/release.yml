@@ -1,0 +1,93 @@
+name: Windows 云端构建与正式发行
+on:
+  push:
+    tags:
+      - 'v[0-9]*'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - name: 检出指定提交
+        uses: actions/checkout@v4
+      - name: 准备 Go 编译器
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.12'
+          cache: false
+      - name: 核对版本及依赖完整性
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $match = [regex]::Match((Get-Content core.go -Raw), 'const Version = "(\d+\.\d+\.\d+)"')
+          if (!$match.Success) { throw '无法识别软件版本' }
+          $version = $match.Groups[1].Value
+          if ("v$version" -ne $env:GITHUB_REF_NAME) { throw '标签与源码版本不一致' }
+          if (Test-Path ocr_payload.zip) { throw '公开版禁止捆绑 OCR 二进制' }
+          if ((Get-FileHash LICENSE -Algorithm SHA256).Hash.ToLower() -ne 'ffcca38841adb694b6f380647e15f17c446a4d1656fed51a1e2041d064c94cc8') { throw '官方许可证文本不一致' }
+          "VERSION=$version" >> $env:GITHUB_ENV
+      - name: Windows 核心单元测试
+        shell: pwsh
+        run: |
+          go test -count=1 -v ./...
+          if ($LASTEXITCODE -ne 0) { throw '单元测试失败' }
+      - name: 编译 Windows x64 图形程序
+        shell: pwsh
+        run: |
+          $env:GOOS='windows'
+          $env:GOARCH='amd64'
+          $env:CGO_ENABLED='0'
+          go build -trimpath -buildvcs=false -ldflags "-H windowsgui" -o QuickSnap.exe .
+          if ($LASTEXITCODE -ne 0) { throw '编译失败' }
+          $actual = (Get-Item QuickSnap.exe).VersionInfo.ProductVersion
+          if ($actual -ne $env:VERSION -and $actual -ne "$env:VERSION.0") { throw "资源版本不一致：$actual" }
+      - name: 构建正式发行包与 SHA256
+        shell: pwsh
+        run: |
+          $tag = "v$env:VERSION"
+          $package = "QuickSnap-$tag-Windows-x64.zip"
+          $root = "stage/QuickSnap-$env:VERSION"
+          New-Item -ItemType Directory -Force $root, dist | Out-Null
+          $files = @('QuickSnap.exe','README.md','CHANGELOG.md','THIRD-PARTY.txt','LICENSE','NOTICE')
+          foreach($file in $files){ Copy-Item $file $root }
+          Copy-Item third-party $root -Recurse
+          Compress-Archive -Path $root -DestinationPath "dist/$package" -CompressionLevel Optimal
+          $hash = (Get-FileHash "dist/$package" -Algorithm SHA256).Hash.ToLower()
+          "$hash  $package" | Set-Content -Path dist/SHA256SUMS.txt -Encoding ascii
+          Expand-Archive "dist/$package" -DestinationPath verify -Force
+          if (!(Test-Path "verify/QuickSnap-$env:VERSION/QuickSnap.exe")) { throw '发行包自检失败' }
+          if (Get-ChildItem verify -Recurse -File | Where-Object { $_.Name -eq 'ocr_payload.zip' -or $_.Extension -in '.dll','.traineddata' }) { throw '公开发行含禁止分发的 OCR 文件' }
+      - name: 编译中文 Windows 安装向导 EXE
+        shell: pwsh
+        run: ./installer/Build-Setup.ps1 -Version $env:VERSION
+      - name: 隔离目录安装、升级和卸载自检
+        shell: pwsh
+        run: ./installer/Test-Setup.ps1 -Version $env:VERSION
+      - name: 核对两种正式发行资产的 SHA256
+        shell: pwsh
+        run: |
+          $tag = "v$env:VERSION"
+          $names = @("QuickSnap-$tag-Windows-x64.zip", "QuickSnap-$tag-Windows-x64-Setup.exe")
+          $lines = foreach($name in $names) {
+            $hash = (Get-FileHash "dist/$name" -Algorithm SHA256).Hash.ToLower()
+            "$hash  $name"
+          }
+          $lines | Set-Content -Path dist/SHA256SUMS.txt -Encoding ascii
+      - name: 创建正式 GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "v$env:VERSION"
+          $pkg = "dist/QuickSnap-$tag-Windows-x64.zip"
+          $setup = "dist/QuickSnap-$tag-Windows-x64-Setup.exe"
+          $notes = "releases/$tag.md"
+          if (!(Test-Path $notes)) { throw '缺少该版本的中文发行说明' }
+          gh release create $tag $pkg $setup dist/SHA256SUMS.txt --verify-tag --title "QuickSnap $tag 轻截" --notes-file $notes --latest
+          if ($LASTEXITCODE -ne 0) { throw '正式发行失败' }
