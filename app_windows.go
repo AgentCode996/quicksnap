@@ -263,15 +263,15 @@ func drawMain(dc uintptr) {
 	fill(dc, image.Rect(30, 115, r.Dx()-30, 185), card)
 	txt(dc, image.Rect(45, 125, r.Dx()-40, 157), status, fg, hfont, 0x24)
 	txt(dc, image.Rect(45, 153, r.Dx()-40, 183), "Ctrl+Alt+A 截图 | Ctrl+Alt+G 录制/停止", sub, hfont, 0x24)
-	buttons = []button{{image.Rect(30, 195, 230, 235), "区域截图", func() { startSelection("shot", true) }}, {image.Rect(245, 195, 445, 235), "区域录制", func() {
+	buttons = []button{{image.Rect(30, 195, 230, 230), "区域截图", func() { startSelection("shot", true) }}, {image.Rect(245, 195, 445, 230), "区域录制", func() {
 		if recording {
 			finishGIF()
 		} else {
 			startSelection("gif", true)
 		}
-	}}, {image.Rect(30, 245, 230, 285), "窗口截图", startWindowScreenshot}, {image.Rect(245, 245, 445, 285), "窗口录制", startWindowRecording}, {image.Rect(30, 295, 230, 335), "全屏截图", startFullScreenshot}, {image.Rect(245, 295, 445, 335), "全屏录制", startFullRecording}, {image.Rect(30, 345, 230, 385), "主题：" + map[string]string{"dark": "深色", "light": "浅色", "system": "跟随系统"}[cfg.Theme], theme}, {image.Rect(245, 345, 445, 385), "开机启动：" + map[bool]string{true: "开", false: "关"}[startup], setStartup}, {image.Rect(30, 395, 230, 435), "帮助 / 使用手册", openUserGuide}, {image.Rect(245, 395, 445, 435), "版本与更新", func() {
+	}}, {image.Rect(30, 238, 230, 273), "窗口截图", startWindowScreenshot}, {image.Rect(245, 238, 445, 273), "窗口录制", startWindowRecording}, {image.Rect(30, 281, 230, 316), "全屏截图", startFullScreenshot}, {image.Rect(245, 281, 445, 316), "全屏录制", startFullRecording}, {image.Rect(30, 324, 230, 359), "主题：" + map[string]string{"dark": "深色", "light": "浅色", "system": "跟随系统"}[cfg.Theme], theme}, {image.Rect(245, 324, 445, 359), "开机启动：" + map[bool]string{true: "开", false: "关"}[startup], setStartup}, {image.Rect(30, 367, 230, 402), "帮助 / 使用手册", openUserGuide}, {image.Rect(245, 367, 445, 402), "版本与更新", func() {
 		openUpdate()
-	}}, {image.Rect(30, 445, 230, 485), "关闭到托盘：" + onOff(traySettings.CloseToTray), toggleCloseToTray}, {image.Rect(245, 445, 445, 485), "启动时隐藏：" + onOff(traySettings.MinimizedStartup), toggleMinimizedStartup}, {image.Rect(30, 495, 230, 535), "录制设置", openRecordingSettings}, {image.Rect(245, 495, 445, 535), componentButtonLabel(), configureMP4Component}}
+	}}, {image.Rect(30, 410, 230, 445), "关闭到托盘：" + onOff(traySettings.CloseToTray), toggleCloseToTray}, {image.Rect(245, 410, 445, 445), "启动时隐藏：" + onOff(traySettings.MinimizedStartup), toggleMinimizedStartup}, {image.Rect(30, 453, 230, 488), "录制设置", openRecordingSettings}, {image.Rect(245, 453, 445, 488), componentButtonLabel(), configureMP4Component}, {image.Rect(30, 496, 230, 531), "滚动长截图", startManualScroll}, {image.Rect(245, 496, 445, 531), "本地历史", openHistoryDialog}}
 	for j, b := range buttons {
 		drawButton(dc, b, j < 2)
 	}
@@ -528,6 +528,7 @@ func copyImage(c, file bool) {
 		return
 	}
 	state("已复制 · " + prettySize(len(e.Data)))
+	recordHistoryAfterOutput(im)
 	closeEditor()
 }
 func saveImage() {
@@ -541,7 +542,9 @@ func saveImage() {
 		msg(e.Error())
 		return
 	}
-	saveBytes(b.Data, "png")
+	if saveBytes(b.Data, "png") {
+		recordHistoryAfterOutput(im)
+	}
 }
 
 type ofn struct {
@@ -559,19 +562,21 @@ type ofn struct {
 	Res, FlagsEx                                 uint32
 }
 
-func saveBytes(data []byte, ext string) {
+func saveBytes(data []byte, ext string) bool {
 	buf := make([]uint16, 1024)
 	copy(buf, syscall.StringToUTF16("QuickSnap-"+time.Now().Format("20060102-150405")+"."+ext))
 	o := ofn{Owner: hwnd, File: pin(unsafe.Pointer(&buf[0])), MaxFile: 1024, Title: w("保存截图"), Flags: 0x800 | 2 | 0x80000, DefExt: w(ext)}
 	o.Size = uint32(unsafe.Sizeof(o))
 	if call(cm, "GetSaveFileNameW", ptr(&o)) == 0 {
-		return
+		return false
 	}
 	p := syscall.UTF16ToString(buf)
 	if e := os.WriteFile(p, data, 0600); e != nil {
 		msg(e.Error())
+		return false
 	} else {
 		state("已保存 · " + prettySize(len(data)))
+		return true
 	}
 }
 func beginGIF(r image.Rectangle) { beginRecording(r) }

@@ -84,6 +84,9 @@ func editorToolItems() []editorTool {
 		{label: "压缩", icon: "compress", help: "压缩复制 · 自动挑选较小编码", action: func() { copyImage(true, false) }, enabled: true},
 		{label: "文件", icon: "file", help: "复制压缩文件 · 按附件粘贴", action: func() { copyImage(true, true) }, enabled: true},
 		{label: "保存", icon: "save", help: "保存 PNG 图片", action: saveImage, enabled: true},
+		{label: "贴图", icon: "pin", help: "将当前最终图置顶显示 · 遮挡永久生效 · 拖动/Esc关闭", action: pinFinalFromEditor, enabled: !busy && active == nil && annotationDialog == 0 && len(pinnedWindows) < maxPinCount},
+		{label: "历史", icon: "save", help: "手动将最终图添加到本地历史（需已开启）", action: addCurrentToHistory, enabled: !busy && active == nil && annotationDialog == 0},
+
 		{label: "文字", icon: "ocr", help: "OCR · 离线识别当前含遮挡的最终图", action: startOCR, selected: ocrMode, enabled: !busy},
 		{label: "全文", icon: "copy", help: "复制全部识别文字", action: func() { copyOCRText(true) }, enabled: ocrMode && len(ocrWords) > 0 && !busy},
 		{label: "标注", icon: "pen", help: "退出文字选择模式，返回标注", action: leaveOCRMode, enabled: ocrMode},
@@ -171,6 +174,14 @@ func drawIcon(dc uintptr, kind string, x, y int, fg uintptr) {
 		l(15, 9, 21, 9)
 		l(9, 14, 17, 14)
 		l(9, 18, 17, 18)
+	case "pin":
+		l(7, 4, 17, 4)
+		l(8, 4, 8, 10)
+		l(16, 4, 16, 10)
+		l(4, 14, 20, 14)
+		l(8, 10, 4, 14)
+		l(16, 10, 20, 14)
+		l(12, 14, 12, 22)
 	case "save":
 		box(3, 3, 21, 21)
 		box(7, 4, 17, 10)
