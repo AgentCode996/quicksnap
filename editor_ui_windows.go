@@ -34,6 +34,7 @@ func selectedWorkArea(r image.Rectangle) image.Rectangle {
 	return virtualScreen()
 }
 func closeEditor() {
+	editorWindowTarget = nil
 	resetInlineOCR()
 	if editor != 0 {
 		h := editor
@@ -51,13 +52,18 @@ func gifFromEditor() {
 		return
 	}
 	r := physicalSelection
+	windowTarget := editorWindowTarget
 	closeEditor()
 	if call(u, "IsWindowVisible", hwnd) != 0 {
 		call(u, "ShowWindow", hwnd, 7)
 	}
 	call(syscallDwm(), "DwmFlush")
 	time.Sleep(130 * time.Millisecond)
-	beginGIF(r)
+	if windowTarget != nil {
+		beginWindowRecording(*windowTarget)
+	} else {
+		beginGIF(r)
+	}
 }
 func syscallDwm() *syscall.LazyDLL { return syscall.NewLazyDLL("dwmapi.dll") }
 func editorToolItems() []editorTool {
@@ -78,7 +84,7 @@ func editorToolItems() []editorTool {
 		{label: "文字", icon: "ocr", help: "OCR · 离线识别原图并直接选择词块", action: startOCR, selected: ocrMode, enabled: !busy},
 		{label: "全文", icon: "copy", help: "复制全部识别文字", action: func() { copyOCRText(true) }, enabled: ocrMode && len(ocrWords) > 0 && !busy},
 		{label: "标注", icon: "pen", help: "退出文字选择模式，返回标注", action: leaveOCRMode, enabled: ocrMode},
-		{label: "动图", icon: "gif", help: "GIF · 录制此区域，Ctrl+Alt+G 停止", action: gifFromEditor, enabled: !physicalSelection.Empty() && !busy},
+		{label: "录制", icon: "gif", help: "录制 · 录制此区域，Ctrl+Alt+G 停止", action: gifFromEditor, enabled: !physicalSelection.Empty() && !busy},
 		{label: "关闭", icon: "close", help: "关闭编辑窗口 · Esc", action: closeEditor, enabled: !busy},
 	}
 }

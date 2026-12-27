@@ -103,7 +103,6 @@ var status = "准备就绪 · 截图前冻结屏幕"
 var recording bool
 var recStart time.Time
 var recRect image.Rectangle
-var recFrames []*image.Paletted
 var buttons []button
 var hfont, titleFont uintptr
 var busy bool
@@ -265,21 +264,21 @@ func drawMain(dc uintptr) {
 	fill(dc, image.Rect(30, 115, r.Dx()-30, 185), card)
 	txt(dc, image.Rect(45, 125, r.Dx()-40, 157), status, fg, hfont, 0x24)
 	txt(dc, image.Rect(45, 153, r.Dx()-40, 183), "Ctrl + Alt + A   截图    |    Ctrl + Alt + G   录制 / 停止", sub, hfont, 0x24)
-	buttons = []button{{image.Rect(30, 203, 230, 253), "区域截图", func() { startSelection("shot", true) }}, {image.Rect(245, 203, 445, 253), "区域 GIF", func() {
+	buttons = []button{{image.Rect(30, 203, 230, 253), "区域截图", func() { startSelection("shot", true) }}, {image.Rect(245, 203, 445, 253), "区域录制", func() {
 		if recording {
 			finishGIF()
 		} else {
 			startSelection("gif", true)
 		}
-	}}, {image.Rect(30, 270, 230, 316), "主题：" + map[string]string{"dark": "深色", "light": "浅色", "system": "跟随系统"}[cfg.Theme], theme}, {image.Rect(245, 270, 445, 316), "开机启动：" + map[bool]string{true: "开", false: "关"}[startup], setStartup}, {image.Rect(30, 335, 230, 381), "帮助 / 使用手册", func() {
-		msg("快捷键截图时先冻结屏幕，可保留右键菜单。拖动选择区域，再使用标注、复制原图/压缩、另存或文字识别。GIF录制用 Ctrl+Alt+G 停止，最长 15 秒。离线 OCR 需自行从官方来源安装 Tesseract 和 chi_sim/eng 语言包。")
-	}}, {image.Rect(245, 335, 445, 381), "版本与更新", func() {
+	}}, {image.Rect(30, 270, 230, 316), "窗口截图", startWindowScreenshot}, {image.Rect(245, 270, 445, 316), "窗口录制", startWindowRecording}, {image.Rect(30, 335, 230, 381), "主题：" + map[string]string{"dark": "深色", "light": "浅色", "system": "跟随系统"}[cfg.Theme], theme}, {image.Rect(245, 335, 445, 381), "开机启动：" + map[bool]string{true: "开", false: "关"}[startup], setStartup}, {image.Rect(30, 394, 230, 440), "帮助 / 使用手册", func() {
+		msg("快捷键截图时先冻结屏幕，可保留右键菜单。拖动选择区域，再使用标注、复制原图/压缩、另存或文字识别。区域录制用 Ctrl+Alt+G 手动停止，可保存 GIF 或 MP4；MP4 需自行安装 FFmpeg。离线 OCR 需自行从官方来源安装 Tesseract 和 chi_sim/eng 语言包。")
+	}}, {image.Rect(245, 394, 445, 440), "版本与更新", func() {
 		openUpdate()
-	}}, {image.Rect(30, 394, 230, 440), "关闭到托盘：" + onOff(traySettings.CloseToTray), toggleCloseToTray}, {image.Rect(245, 394, 445, 440), "启动时隐藏：" + onOff(traySettings.MinimizedStartup), toggleMinimizedStartup}}
+	}}, {image.Rect(30, 453, 230, 499), "关闭到托盘：" + onOff(traySettings.CloseToTray), toggleCloseToTray}, {image.Rect(245, 453, 445, 499), "启动时隐藏：" + onOff(traySettings.MinimizedStartup), toggleMinimizedStartup}}
 	for j, b := range buttons {
 		drawButton(dc, b, j < 2)
 	}
-	txt(dc, image.Rect(30, 458, r.Dx()-30, 490), "v"+Version+"   ·   本地处理，无截图上传", sub, hfont, 0x24)
+	txt(dc, image.Rect(30, 517, r.Dx()-30, 549), "v"+Version+"   ·   本地处理，无截图上传", sub, hfont, 0x24)
 }
 func virtualScreen() image.Rectangle {
 	x := int(int32(call(u, "GetSystemMetrics", 76)))
@@ -289,7 +288,7 @@ func virtualScreen() image.Rectangle {
 	return image.Rect(x, y, x+a, y+b)
 }
 func startSelection(m string, hide bool) {
-	if overlay != 0 || editor != 0 || recording || busy {
+	if overlay != 0 || editor != 0 || pickerHandle != 0 || recording || busy {
 		return
 	}
 	wasVisible := call(u, "IsWindowVisible", hwnd) != 0
@@ -377,6 +376,7 @@ func choose(p image.Point) {
 	im := crop(screen, rr)
 	r := rr.Add(desktop.Min)
 	physicalSelection = r
+	editorWindowTarget = nil
 	cancelOverlay()
 	if mode == "gif" {
 		beginGIF(r)
@@ -568,62 +568,9 @@ func saveBytes(data []byte, ext string) {
 		state("已保存 · " + prettySize(len(data)))
 	}
 }
-func beginGIF(r image.Rectangle) {
-	recRect = r
-	recFrames = nil
-	recStart = time.Now()
-	recording = true
-	call(u, "SetTimer", hwnd, 2, 200, 0)
-	gifWasVisible = call(u, "IsWindowVisible", hwnd) != 0
-	if gifWasVisible {
-		call(u, "ShowWindow", hwnd, 6)
-	}
-	state("GIF 正在录制 · Ctrl+Alt+G 停止")
-	call(u, "SetWindowTextW", hwnd, w("QuickSnap · GIF 录制 0 秒"))
-	showIndicator(r)
-}
-func recordFrame() {
-	if !recording {
-		return
-	}
-	if time.Since(recStart) > 15*time.Second || len(recFrames) >= 75 {
-		finishGIF()
-		return
-	}
-	im, e := capture(recRect)
-	if e != nil {
-		finishGIF()
-		return
-	}
-	recFrames = append(recFrames, palFrame(im))
-	call(u, "SetWindowTextW", hwnd, w(fmt.Sprintf("QuickSnap · GIF 录制 %d 秒", int(time.Since(recStart).Seconds()))))
-	if indicator != 0 {
-		invalidate(indicator)
-	}
-}
-func finishGIF() {
-	if !recording {
-		return
-	}
-	recording = false
-	if indicator != 0 {
-		v := indicator
-		indicator = 0
-		call(u, "DestroyWindow", v)
-	}
-	call(u, "KillTimer", hwnd, 2)
-	call(u, "SetWindowTextW", hwnd, w("QuickSnap 轻截 · 公开版"))
-	data, e := gifBytes(recFrames, 20)
-	recFrames = nil
-	if gifWasVisible {
-		call(u, "ShowWindow", hwnd, 9)
-	}
-	if e != nil {
-		msg(e.Error())
-		return
-	}
-	saveBytes(data, "gif")
-}
+func beginGIF(r image.Rectangle) { beginRecording(r) }
+func recordFrame()               { recordNextFrame() }
+func finishGIF()                 { finishRecording("") }
 func startOCR() {
 	if busy || editor == 0 || base == nil {
 		return
@@ -799,6 +746,9 @@ func wndProc(h uintptr, m uint32, wp, lp uintptr) uintptr {
 			recordFrame()
 		}
 		return 0
+	case recordingDoneMessage:
+		showRecordingExportResult()
+		return 0
 	case 0x8002:
 		showUpdateResult()
 		return 0
@@ -882,7 +832,7 @@ func main() {
 	initUpdateClass()
 	hfont = call(g, "CreateFontW", i(-18), 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 5, 0, w("Microsoft YaHei UI"))
 	titleFont = call(g, "CreateFontW", i(-30), 0, 0, 0, 700, 0, 0, 0, 1, 0, 0, 5, 0, w("Microsoft YaHei UI"))
-	hwnd = window(mainClass, "QuickSnap 轻截 · 公开版", 0x00CA0000, 0, 100, 100, 500, 560)
+	hwnd = window(mainClass, "QuickSnap 轻截 · 公开版", 0x00CA0000, 0, 100, 70, 500, 620)
 	if hwnd == 0 {
 		return
 	}
@@ -890,7 +840,7 @@ func main() {
 		state("截图快捷键冲突，可使用窗口按钮")
 	}
 	if call(u, "RegisterHotKey", hwnd, 2, 0x4003, 'G') == 0 {
-		state("GIF 快捷键冲突，录制 15 秒后自动停止")
+		state("录制快捷键冲突，请点击录制状态条停止")
 	}
 	taskbarCreated = uint32(call(u, "RegisterWindowMessageW", w("TaskbarCreated")))
 	addTray()
@@ -924,13 +874,13 @@ func showIndicator(r image.Rectangle) {
 	for _, p := range points {
 		rr := image.Rect(p.X, p.Y, p.X+width, p.Y+height)
 		if !rr.Overlaps(r) {
-			indicator = window(indicatorClass, "GIF 录制", 0x80000000, 0x08000088, p.X, p.Y, width, height)
+			indicator = window(indicatorClass, "区域录制", 0x80000000, 0x08000088, p.X, p.Y, width, height)
 			break
 		}
 	}
 	if indicator == 0 {
 		p := points[0]
-		indicator = window(indicatorClass, "GIF 录制", 0x80000000, 0x08000088, p.X, p.Y, width, height)
+		indicator = window(indicatorClass, "区域录制", 0x80000000, 0x08000088, p.X, p.Y, width, height)
 		if indicator != 0 {
 			if call(u, "SetWindowDisplayAffinity", indicator, 0x11) == 0 {
 				call(u, "DestroyWindow", indicator)

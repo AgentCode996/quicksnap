@@ -106,25 +106,23 @@ func closeMain() {
 
 func requestExit() {
 	if busy {
-		msg("正在识别文字或处理更新，请等待完成后再退出。")
+		msg("正在识别文字、保存录制或处理更新，请等待完成后再退出。")
 		return
 	}
-	if recording && !confirm("正在录制 GIF。确定退出并丢弃尚未保存的录制吗？") {
+	if recording && !confirm("正在录制。确定退出并丢弃尚未保存的录制吗？") {
 		return
 	}
 	shutdownApp()
 }
 
 func shutdownApp() {
+	closeWindowPicker()
 	if recording {
-		recording = false
-		call(u, "KillTimer", hwnd, 2)
-		recFrames = nil
-		if indicator != 0 {
-			h := indicator
-			indicator = 0
-			call(u, "DestroyWindow", h)
-		}
+		discardActiveRecording()
+	}
+	if exportRecording != nil && !busy {
+		exportRecording.discard()
+		exportRecording = nil
 	}
 	if overlay != 0 {
 		cancelOverlay()
@@ -146,22 +144,22 @@ func handleTray(event uintptr) {
 			return
 		}
 		defer call(u, "DestroyMenu", menu)
-		gifLabel := "区域 GIF"
+		gifLabel := "区域录制"
 		if recording {
-			gifLabel = "停止 GIF 录制"
+			gifLabel = "停止录制"
 		}
 		for _, item := range []struct {
 			id    uintptr
 			label string
 		}{
-			{1, "打开 QuickSnap"}, {2, "立即截图"}, {3, gifLabel},
+			{1, "打开 QuickSnap"}, {2, "立即截图"}, {3, gifLabel}, {6, "窗口截图"}, {7, "窗口录制"},
 			{4, "设置"}, {5, "退出"},
 		} {
 			if item.id == 5 {
 				call(u, "AppendMenuW", menu, 0x800, 0, 0)
 			}
 			flags := uintptr(0)
-			if (item.id == 2 || item.id == 3) && (overlay != 0 || editor != 0 || busy || (recording && item.id == 2)) {
+			if (item.id == 2 || item.id == 3 || item.id == 6 || item.id == 7) && (overlay != 0 || editor != 0 || pickerHandle != 0 || busy || (recording && (item.id == 2 || item.id == 6 || item.id == 7))) {
 				flags = 1
 			}
 			call(u, "AppendMenuW", menu, flags, item.id, w(item.label))
@@ -186,6 +184,10 @@ func handleTray(event uintptr) {
 			}
 		case 5:
 			requestExit()
+		case 6:
+			startWindowScreenshot()
+		case 7:
+			startWindowRecording()
 		}
 	}
 }
