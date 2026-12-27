@@ -34,6 +34,7 @@ func selectedWorkArea(r image.Rectangle) image.Rectangle {
 	return virtualScreen()
 }
 func closeEditor() {
+	resetInlineOCR()
 	if editor != 0 {
 		h := editor
 		editor = 0
@@ -51,7 +52,9 @@ func gifFromEditor() {
 	}
 	r := physicalSelection
 	closeEditor()
-	call(u, "ShowWindow", hwnd, 7)
+	if call(u, "IsWindowVisible", hwnd) != 0 {
+		call(u, "ShowWindow", hwnd, 7)
+	}
 	call(syscallDwm(), "DwmFlush")
 	time.Sleep(130 * time.Millisecond)
 	beginGIF(r)
@@ -59,9 +62,9 @@ func gifFromEditor() {
 func syscallDwm() *syscall.LazyDLL { return syscall.NewLazyDLL("dwmapi.dll") }
 func editorToolItems() []editorTool {
 	return []editorTool{
-		{label: "矩形", icon: "rect", help: "矩形标注 · 拖动框选", action: func() { markKind = "rect"; invalidate(editor) }, selected: markKind == "rect", enabled: true},
-		{label: "箭头", icon: "arrow", help: "箭头标注 · 拖动确定方向", action: func() { markKind = "arrow"; invalidate(editor) }, selected: markKind == "arrow", enabled: true},
-		{label: "画笔", icon: "pen", help: "自由画笔 · 按住鼠标绘制", action: func() { markKind = "pen"; invalidate(editor) }, selected: markKind == "pen", enabled: true},
+		{label: "矩形", icon: "rect", help: "矩形标注 · 拖动框选", action: func() { leaveOCRMode(); markKind = "rect"; invalidate(editor) }, selected: !ocrMode && markKind == "rect", enabled: true},
+		{label: "箭头", icon: "arrow", help: "箭头标注 · 拖动确定方向", action: func() { leaveOCRMode(); markKind = "arrow"; invalidate(editor) }, selected: !ocrMode && markKind == "arrow", enabled: true},
+		{label: "画笔", icon: "pen", help: "自由画笔 · 按住鼠标绘制", action: func() { leaveOCRMode(); markKind = "pen"; invalidate(editor) }, selected: !ocrMode && markKind == "pen", enabled: true},
 		{label: "撤销", icon: "undo", help: "撤销上一次标注", action: func() {
 			if len(marks) > 0 {
 				marks = marks[:len(marks)-1]
@@ -72,7 +75,9 @@ func editorToolItems() []editorTool {
 		{label: "压缩", icon: "compress", help: "压缩复制 · 自动挑选较小编码", action: func() { copyImage(true, false) }, enabled: true},
 		{label: "文件", icon: "file", help: "复制压缩文件 · 按附件粘贴", action: func() { copyImage(true, true) }, enabled: true},
 		{label: "保存", icon: "save", help: "保存 PNG 图片", action: saveImage, enabled: true},
-		{label: "文字", icon: "ocr", help: "OCR · 离线提取中文和英文", action: startOCR, enabled: !busy},
+		{label: "文字", icon: "ocr", help: "OCR · 离线识别原图并直接选择词块", action: startOCR, selected: ocrMode, enabled: !busy},
+		{label: "全文", icon: "copy", help: "复制全部识别文字", action: func() { copyOCRText(true) }, enabled: ocrMode && len(ocrWords) > 0 && !busy},
+		{label: "标注", icon: "pen", help: "退出文字选择模式，返回标注", action: leaveOCRMode, enabled: ocrMode},
 		{label: "动图", icon: "gif", help: "GIF · 录制此区域，Ctrl+Alt+G 停止", action: gifFromEditor, enabled: !physicalSelection.Empty() && !busy},
 		{label: "关闭", icon: "close", help: "关闭编辑窗口 · Esc", action: closeEditor, enabled: !busy},
 	}
@@ -194,6 +199,9 @@ func hoverTools(p image.Point) bool {
 	return false
 }
 func editorHoverHint() string {
+	if ocrMode && ocrHint != "" && hoverEditor < 0 {
+		return ocrHint
+	}
 	if hoverEditor >= 0 && hoverEditor < len(toolsEditor) {
 		return toolsEditor[hoverEditor].help
 	}

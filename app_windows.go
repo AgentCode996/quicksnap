@@ -1,14 +1,11 @@
 package main
 
 import (
-	"bytes"
-	"context"
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"image"
 	"image/color"
-	"image/png"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -112,8 +109,6 @@ var hfont, titleFont uintptr
 var busy bool
 var cfgDir string
 var appMsg = uint32(0x8001)
-var ocrText string
-var ocrErr error
 var mainClass = "QuickSnap.Main"
 var overlayClass = "QuickSnap.Overlay"
 var editClass = "QuickSnap.Editor"
@@ -190,13 +185,17 @@ func loadConfig() {
 	os.MkdirAll(cfgDir, 0700)
 	var a struct {
 		Config
-		Startup      bool
-		UpdateSource *string
-		OCRExePath   string
+		Startup          bool
+		CloseToTray      *bool
+		TrayHintShown    bool
+		MinimizedStartup *bool
+		UpdateSource     *string
+		OCRExePath       string
 	}
 	if b, e := os.ReadFile(filepath.Join(cfgDir, "config.json")); e == nil && json.Unmarshal(b, &a) == nil {
 		cfg = a.Config
 		startup = a.Startup
+		traySettings = restoreTraySettings(a.CloseToTray, a.TrayHintShown, a.MinimizedStartup)
 		if a.UpdateSource != nil {
 			updateSource = migrateUpdateSource(*a.UpdateSource)
 		}
@@ -208,10 +207,13 @@ func loadConfig() {
 func saveConfig() {
 	a := struct {
 		Config
-		Startup      bool
-		UpdateSource string
-		OCRExePath   string
-	}{cfg, startup, updateSource, ocrExePath}
+		Startup          bool
+		CloseToTray      bool
+		TrayHintShown    bool
+		MinimizedStartup bool
+		UpdateSource     string
+		OCRExePath       string
+	}{cfg, startup, traySettings.CloseToTray, traySettings.HintShown, traySettings.MinimizedStartup, updateSource, ocrExePath}
 	b, _ := json.MarshalIndent(a, "", "  ")
 	os.WriteFile(filepath.Join(cfgDir, "config.json"), b, 0600)
 }
@@ -273,11 +275,11 @@ func drawMain(dc uintptr) {
 		msg("快捷键截图时先冻结屏幕，可保留右键菜单。拖动选择区域，再使用标注、复制原图/压缩、另存或文字识别。GIF录制用 Ctrl+Alt+G 停止，最长 15 秒。离线 OCR 需自行从官方来源安装 Tesseract 和 chi_sim/eng 语言包。")
 	}}, {image.Rect(245, 335, 445, 381), "版本与更新", func() {
 		openUpdate()
-	}}}
+	}}, {image.Rect(30, 394, 230, 440), "关闭到托盘：" + onOff(traySettings.CloseToTray), toggleCloseToTray}, {image.Rect(245, 394, 445, 440), "启动时隐藏：" + onOff(traySettings.MinimizedStartup), toggleMinimizedStartup}}
 	for j, b := range buttons {
 		drawButton(dc, b, j < 2)
 	}
-	txt(dc, image.Rect(30, 403, r.Dx()-30, 435), "v"+Version+"   ·   本地处理，无截图上传", sub, hfont, 0x24)
+	txt(dc, image.Rect(30, 458, r.Dx()-30, 490), "v"+Version+"   ·   本地处理，无截图上传", sub, hfont, 0x24)
 }
 func virtualScreen() image.Rectangle {
 	x := int(int32(call(u, "GetSystemMetrics", 76)))
@@ -290,7 +292,8 @@ func startSelection(m string, hide bool) {
 	if overlay != 0 || editor != 0 || recording || busy {
 		return
 	}
-	if hide {
+	wasVisible := call(u, "IsWindowVisible", hwnd) != 0
+	if hide && wasVisible {
 		call(u, "ShowWindow", hwnd, 0)
 		call(syscall.NewLazyDLL("dwmapi.dll"), "DwmFlush")
 		time.Sleep(180 * time.Millisecond)
@@ -298,7 +301,7 @@ func startSelection(m string, hide bool) {
 	desktop = virtualScreen()
 	var err error
 	screen, err = capture(desktop)
-	if hide {
+	if hide && wasVisible {
 		call(u, "ShowWindow", hwnd, 7)
 	}
 	if err != nil {
@@ -385,6 +388,7 @@ func choose(p image.Point) {
 	}
 }
 func openEditor() {
+	resetInlineOCR()
 	if editor != 0 {
 		call(u, "DestroyWindow", editor)
 	}
@@ -428,9 +432,15 @@ func drawEditor(dc uintptr) {
 			mm = append(append([]Mark{}, marks...), *active)
 		}
 		im := previewImage(base, preview, mm)
+		if ocrMode && len(ocrWords) > 0 {
+			im = cloneRGBA(im)
+			drawOCRSelection(im, base.Bounds(), preview)
+		}
 		if !imageDraw(dc, im, preview) {
 			fill(dc, preview, bg)
 			txt(dc, preview, "预览绘制失败，仍可尝试复制原图。", fg, hfont, 0x25)
+		} else {
+			drawOCRBoxes(dc)
 		}
 	}
 	txt(dc, image.Rect(16, r.Dy()-42, r.Dx()-16, r.Dy()-5), editorHoverHint(), sub, hfont, 0x24)
@@ -564,7 +574,10 @@ func beginGIF(r image.Rectangle) {
 	recStart = time.Now()
 	recording = true
 	call(u, "SetTimer", hwnd, 2, 200, 0)
-	call(u, "ShowWindow", hwnd, 6)
+	gifWasVisible = call(u, "IsWindowVisible", hwnd) != 0
+	if gifWasVisible {
+		call(u, "ShowWindow", hwnd, 6)
+	}
 	state("GIF 正在录制 · Ctrl+Alt+G 停止")
 	call(u, "SetWindowTextW", hwnd, w("QuickSnap · GIF 录制 0 秒"))
 	showIndicator(r)
@@ -602,7 +615,9 @@ func finishGIF() {
 	call(u, "SetWindowTextW", hwnd, w("QuickSnap 轻截 · 公开版"))
 	data, e := gifBytes(recFrames, 20)
 	recFrames = nil
-	call(u, "ShowWindow", hwnd, 9)
+	if gifWasVisible {
+		call(u, "ShowWindow", hwnd, 9)
+	}
 	if e != nil {
 		msg(e.Error())
 		return
@@ -610,49 +625,45 @@ func finishGIF() {
 	saveBytes(data, "gif")
 }
 func startOCR() {
-	if busy {
+	if busy || editor == 0 || base == nil {
 		return
 	}
 	target, e := configureExternalOCR()
 	if e != nil {
-		msg(e.Error())
+		ocrMode = true
+		ocrHint = e.Error()
+		invalidate(editor)
 		return
 	}
-	busy = true
-	invalidate(editor)
-	im := cloneRGBA(base)
-	state("本地文字识别中…")
-	go func() {
-		defer call(u, "PostMessageW", hwnd, uintptr(appMsg), 0, 0)
-		f, e := os.CreateTemp(cfgDir, "ocr-*.png")
-		if e != nil {
-			ocrErr = e
-			return
-		}
-		defer os.Remove(f.Name())
-		e = png.Encode(f, im)
-		f.Close()
-		if e != nil {
-			ocrErr = e
-			return
-		}
-		ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
-		defer cancel()
-		cmd := exec.CommandContext(ctx, target, f.Name(), "stdout", "--tessdata-dir", filepath.Join(filepath.Dir(target), "tessdata"), "-l", "chi_sim+eng", "--psm", "6")
-		cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000}
-		var errBuf bytes.Buffer
-		cmd.Stderr = &errBuf
-		b, e := cmd.Output()
-		ocrErr = e
-		ocrText = strings.TrimSpace(string(b))
-		if e != nil {
-			ocrErr = fmt.Errorf("%v: %s", e, errBuf.String())
-		}
-	}()
+	runInlineOCR(func() (string, error) { return target, nil })
 }
 func wndProc(h uintptr, m uint32, wp, lp uintptr) uintptr {
 	p := image.Pt(int(int16(lp&0xffff)), int(int16((lp>>16)&0xffff)))
+	if h == hwnd && m == taskbarCreated && m != 0 {
+		trayAdded = false
+		if !addTray() && call(u, "IsWindowVisible", hwnd) == 0 {
+			restoreMain()
+		}
+		return 0
+	}
 	switch m {
+	case trayCallback:
+		if h == hwnd {
+			handleTray(lp)
+		}
+		return 0
+	case restoreMessage:
+		if h == hwnd {
+			restoreMain()
+		}
+		return 0
+	case 0x0011:
+		return 1
+	case 0x0016:
+		if wp != 0 && h == hwnd {
+			shutdownApp()
+		}
+		return 0
 	case 0x000F:
 		var ps paint
 		dc := call(u, "BeginPaint", h, ptr(&ps))
@@ -682,11 +693,19 @@ func wndProc(h uintptr, m uint32, wp, lp uintptr) uintptr {
 		}
 		return 0
 	case 0x0100:
+		if h == editor && ocrMode && wp == 'C' && call(u, "GetKeyState", 0x11)&0x8000 != 0 {
+			copyOCRText(false)
+			return 0
+		}
 		if wp == 27 {
 			if h == overlay {
 				cancelOverlay()
 			} else if h == editor {
-				closeEditor()
+				if ocrMode {
+					leaveOCRMode()
+				} else {
+					closeEditor()
+				}
 			}
 		}
 		return 0
@@ -709,6 +728,9 @@ func wndProc(h uintptr, m uint32, wp, lp uintptr) uintptr {
 					return 0
 				}
 			}
+			if startOCRSelect(p) {
+				return 0
+			}
 			if p.In(preview) {
 				active = &Mark{Kind: markKind, Points: []image.Point{editorPoint(p)}, Color: color.RGBA{255, 50, 67, 255}, Width: 4}
 				call(u, "SetCapture", h)
@@ -728,6 +750,10 @@ func wndProc(h uintptr, m uint32, wp, lp uintptr) uintptr {
 			invalidate(h)
 		} else if h == editor {
 			trackEditorLeave(h)
+			if ocrDragging {
+				updateOCRSelect(p)
+				return 0
+			}
 			if active != nil {
 				if addActivePoint(p) {
 					invalidatePreview(h)
@@ -735,6 +761,12 @@ func wndProc(h uintptr, m uint32, wp, lp uintptr) uintptr {
 			} else if hoverTools(p) {
 				invalidate(h)
 			}
+		}
+		return 0
+	case 0x0215: // WM_CAPTURECHANGED
+		if h == editor && ocrDragging {
+			ocrDragging = false
+			invalidate(h)
 		}
 		return 0
 	case 0x02A3:
@@ -747,6 +779,8 @@ func wndProc(h uintptr, m uint32, wp, lp uintptr) uintptr {
 		if h == overlay && selecting {
 			selecting = false
 			choose(p)
+		} else if h == editor && stopOCRSelect(p) {
+			return 0
 		} else if h == editor && active != nil {
 			addActivePoint(p)
 			marks = append(marks, *active)
@@ -774,24 +808,7 @@ func wndProc(h uintptr, m uint32, wp, lp uintptr) uintptr {
 		msg(updateResult)
 		return 0
 	case 0x8001:
-		busy = false
-		if editor != 0 {
-			invalidate(editor)
-		}
-		if ocrErr != nil {
-			state("文字识别失败")
-			msg(ocrErr.Error())
-		} else if ocrText == "" {
-			state("未识别到文字")
-			msg("未识别到文字")
-		} else {
-			if e := clipboard(hwnd, map[uintptr][]byte{13: utfBytes(ocrText)}); e != nil {
-				msg(e.Error())
-			} else {
-				state("已复制识别文字")
-				msg("识别文字已复制：\n" + ocrText)
-			}
-		}
+		finishInlineOCR()
 		return 0
 	case 0x0010:
 		if h == indicator {
@@ -802,12 +819,15 @@ func wndProc(h uintptr, m uint32, wp, lp uintptr) uintptr {
 			cancelOverlay()
 		} else if h == editor {
 			closeEditor()
+		} else if h == hwnd {
+			closeMain()
 		} else {
 			call(u, "DestroyWindow", h)
 		}
 		return 0
 	case 0x0002:
 		if h == hwnd {
+			removeTray()
 			call(u, "UnregisterHotKey", hwnd, 1)
 			call(u, "UnregisterHotKey", hwnd, 2)
 			call(u, "PostQuitMessage", 0)
@@ -848,7 +868,11 @@ func main() {
 	}
 	defer call(k, "CloseHandle", mutex)
 	if e == syscall.Errno(183) {
-		msg("QuickSnap 已在运行，请从任务栏打开。")
+		if existing := call(u, "FindWindowW", w(mainClass), 0); existing != 0 {
+			call(u, "PostMessageW", existing, restoreMessage, 0, 0)
+		} else {
+			msg("QuickSnap 已在运行，请从通知区域打开。")
+		}
 		return
 	}
 	loadConfig()
@@ -858,7 +882,7 @@ func main() {
 	initUpdateClass()
 	hfont = call(g, "CreateFontW", i(-18), 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 5, 0, w("Microsoft YaHei UI"))
 	titleFont = call(g, "CreateFontW", i(-30), 0, 0, 0, 700, 0, 0, 0, 1, 0, 0, 5, 0, w("Microsoft YaHei UI"))
-	hwnd = window(mainClass, "QuickSnap 轻截 · 公开版", 0x00CA0000, 0, 100, 100, 500, 500)
+	hwnd = window(mainClass, "QuickSnap 轻截 · 公开版", 0x00CA0000, 0, 100, 100, 500, 560)
 	if hwnd == 0 {
 		return
 	}
@@ -868,12 +892,14 @@ func main() {
 	if call(u, "RegisterHotKey", hwnd, 2, 0x4003, 'G') == 0 {
 		state("GIF 快捷键冲突，录制 15 秒后自动停止")
 	}
-	show := uintptr(5)
-	if len(os.Args) > 1 && os.Args[1] == "--minimized" {
-		show = 6
+	taskbarCreated = uint32(call(u, "RegisterWindowMessageW", w("TaskbarCreated")))
+	addTray()
+	if len(os.Args) > 1 && os.Args[1] == "--minimized" && traySettings.MinimizedStartup && trayAdded {
+		call(u, "ShowWindow", hwnd, 0)
+	} else {
+		call(u, "ShowWindow", hwnd, 5)
+		call(u, "RedrawWindow", hwnd, 0, 0, 0x101)
 	}
-	call(u, "ShowWindow", hwnd, show)
-	call(u, "RedrawWindow", hwnd, 0, 0, 0x101)
 	var m message
 	for {
 		v := int32(call(u, "GetMessageW", ptr(&m), 0, 0, 0))
