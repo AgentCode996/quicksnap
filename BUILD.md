@@ -11,3 +11,5 @@ Windows CI 推送 vX.Y.Z 标签后仅进行 Windows GDI 合成测试、版本/�
 公开包不得包含任何 Tesseract 可执行程序、DLL、模型、OCR 安装器或 OCR 压缩包；OCR 用户另从官方来源安装。LICENSE 为官方纯文本未修改版本 SHA256 ffcca38841adb694b6f380647e15f17c446a4d1656fed51a1e2041d064c94cc8，发布必须保留 NOTICE 与 Go-LICENSE。
 
 简体中文来自官方固定 commit c2913c993858a781fcb455bac8b8949c1c366cb8 的 Unofficial 语言文件，独立验证 SHA256 7d544b9bb1d142cfa11f2e5d3cc8abe2e55f8e066c5124e3772675aa236e1278，CI 再次核对。异常时回退签名 Default.isl 和自编中文常用提示。
+
+版本资源或卸载注册可能含首尾空白/NUL；统一 Version-Check.ps1 只移除边界填充，严格验证确切 X.Y.Z 和可选第四段0。实际版本错误、内部空白、非零第四段被拒绝。

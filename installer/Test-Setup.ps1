@@ -1,10 +1,12 @@
 param([Parameter(Mandatory=$true)][ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version)
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'Version-Check.ps1')
 $root = Split-Path -Parent $PSScriptRoot
 $setup = Join-Path $root "dist\QuickSnap-v$Version-Windows-x64-Setup.exe"
 $testDir = Join-Path $env:RUNNER_TEMP ("QuickSnap-installer-test-" + [Guid]::NewGuid().ToString('N'))
 $backup = "$testDir.backup"
 $marker = Join-Path $testDir 'keep-user-file.txt'
+$uninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{B8F5C0F7-06BA-45B0-AC24-71A79DFFD5E2}_is1'
 $logs = @()
 function Run-Install([string]$Stage) {
     $log = Join-Path $env:RUNNER_TEMP "$Stage-QuickSnap-setup.log"
@@ -22,6 +24,9 @@ function Run-Install([string]$Stage) {
         throw "$Stage expected files missing"
     }
     if ((Get-FileHash $installed -Algorithm SHA256).Hash -ne (Get-FileHash (Join-Path $root 'QuickSnap.exe') -Algorithm SHA256).Hash) { throw "$Stage program hash mismatch" }
+    Assert-ExactReleaseVersion -Actual (Get-Item $installed).VersionInfo.ProductVersion -Expected $Version -Label "$Stage installed application PE resource"
+    $registration = Get-ItemProperty -LiteralPath $uninstallKey -ErrorAction Stop
+    Assert-ExactReleaseVersion -Actual $registration.DisplayVersion -Expected $Version -Label "$Stage uninstaller registration"
     if (Test-Path (Join-Path $testDir 'ocr_payload.zip')) { throw 'Public package must not include OCR runtime' }
     if ((Get-FileHash (Join-Path $testDir 'LICENSE') -Algorithm SHA256).Hash.ToLower() -ne 'ffcca38841adb694b6f380647e15f17c446a4d1656fed51a1e2041d064c94cc8') { throw 'License text modified' }
 }

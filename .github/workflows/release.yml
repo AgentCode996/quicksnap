@@ -37,6 +37,9 @@ jobs:
           if (Test-Path ocr_payload.zip) { throw '公开版禁止捆绑 OCR 二进制' }
           if ((Get-FileHash LICENSE -Algorithm SHA256).Hash.ToLower() -ne 'ffcca38841adb694b6f380647e15f17c446a4d1656fed51a1e2041d064c94cc8') { throw '官方许可证文本不一致' }
           "VERSION=$version" >> $env:GITHUB_ENV
+      - name: 版本资源填充与严格匹配回归
+        shell: pwsh
+        run: ./installer/Test-VersionCheck.ps1
       - name: Windows 核心单元测试
         shell: pwsh
         run: |
@@ -51,7 +54,8 @@ jobs:
           go build -trimpath -buildvcs=false -ldflags "-H windowsgui" -o QuickSnap.exe .
           if ($LASTEXITCODE -ne 0) { throw '编译失败' }
           $actual = (Get-Item QuickSnap.exe).VersionInfo.ProductVersion
-          if ($actual -ne $env:VERSION -and $actual -ne "$env:VERSION.0") { throw "资源版本不一致：$actual" }
+          . ./installer/Version-Check.ps1
+          Assert-ExactReleaseVersion -Actual $actual -Expected $env:VERSION -Label "Application PE resource"
       - name: 构建正式发行包与 SHA256
         shell: pwsh
         run: |

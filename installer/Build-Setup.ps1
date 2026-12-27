@@ -1,5 +1,6 @@
 param([Parameter(Mandatory=$true)][ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version)
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'Version-Check.ps1')
 # Official 6.7.4 setup script installs ISCC.exe into {app}, and languages into {app}\Languages.
 # https://raw.githubusercontent.com/jrsoftware/issrc/is-6_7_4/setup.iss
 # Official /PORTABLE=1 mode disables saved installation path reuse:
@@ -147,5 +148,5 @@ Write-Host 'Pinned actual Inno Setup 6.7.4 engine verified.'
 $setup = Join-Path $dist "QuickSnap-v$Version-Windows-x64-Setup.exe"
 if (!(Test-Path $setup) -or (Get-Item $setup).Length -lt 1MB) { throw 'Installer output missing or incomplete.' }
 $actual = (Get-Item $setup).VersionInfo.ProductVersion
-if ($actual -ne $Version -and $actual -ne "$Version.0") { throw "Installer resource version mismatch: $actual" }
+Assert-ExactReleaseVersion -Actual $actual -Expected $Version -Label "Installer PE resource"
 Write-Host "Installer compiled: $([IO.Path]::GetFileName($setup))"
