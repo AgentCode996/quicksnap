@@ -2,3 +2,5 @@ LICENSE -text
 *.syso -text
 *.ico -text
 *.png -text
+# Preserve independently verified upstream localization bytes.
+installer/languages/ChineseSimplified.isl -text

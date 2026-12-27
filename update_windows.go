@@ -161,7 +161,7 @@ func updateWndProc(h uintptr, m uint32, wp, lp uintptr) uintptr {
 				updateResult = "发现新版 " + r.Version
 			}()
 		case 104:
-			msg("公开版 v1.0.0：截图、标注、防白闪、图标工具栏、压缩、GIF、可选外部 OCR、公开匿名更新。\n许可证：PolyForm Noncommercial 1.0.0；商业使用另行授权。")
+			msg("公开版 v1.0.1：修复中文安装器及安全语言回退。\n v1.0.0：截图、标注、防白闪、图标工具栏、压缩、GIF、可选外部 OCR、公开匿名更新。\n许可证：PolyForm Noncommercial 1.0.0；商业使用另行授权。")
 		}
 		return 0
 	case 0x0010:

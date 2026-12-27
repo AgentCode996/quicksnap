@@ -87,25 +87,37 @@ if (!$iscc) {
 $compilerRoot = Split-Path -Parent $iscc
 $languageDir = Join-Path $compilerRoot 'Languages'
 $expectedZh = Join-Path $languageDir 'ChineseSimplified.isl'
-# Official Simplified Chinese uses LanguageID=$0804. Identify it from the
-# Authenticode-verified installed resources even if packaged under another name.
-$zh = $null
-$langFiles = @()
-if (Test-Path $languageDir -PathType Container) {
-    $langFiles = @(Get-ChildItem -Path $languageDir -Filter '*.isl' -File)
+$defaultMessages = Join-Path $compilerRoot 'Default.isl'
+if (!(Test-Path $defaultMessages -PathType Leaf)) { throw 'Verified compiler default language resource missing' }
+New-Item -ItemType Directory -Force -Path $languageDir | Out-Null
+
+# Inno Setup 6.7.4 does NOT ship Simplified Chinese in its installed language
+# directory. The source repository carries it as an unofficial translation.
+# Pin the actual upstream bytes vendored from the official immutable source:
+# https://raw.githubusercontent.com/jrsoftware/issrc/c2913c993858a781fcb455bac8b8949c1c366cb8/Files/Languages/Unofficial/ChineseSimplified.isl
+# The vendored source file was independently downloaded and SHA256 checked.
+# No external network download or executable is needed for localization.
+$vendorZh = Join-Path $PSScriptRoot 'languages/ChineseSimplified.isl'
+$fallbackZh = Join-Path $PSScriptRoot 'languages/QuickSnapChineseFallback.isl'
+$expectedHash = '7d544b9bb1d142cfa11f2e5d3cc8abe2e55f8e066c5124e3772675aa236e1278'
+$useVendor = (Test-Path $vendorZh -PathType Leaf)
+if ($useVendor) {
+    $actualHash = (Get-FileHash $vendorZh -Algorithm SHA256).Hash.ToLowerInvariant()
+    $raw = Get-Content -LiteralPath $vendorZh -Raw -Encoding utf8
+    $useVendor = ($actualHash -eq $expectedHash -and $raw -match '(?im)^\s*LanguageID\s*=\s*\$0804\s*$')
 }
-Write-Host "Official language files found: $($langFiles.Count)"
-$candidatesZh = @($langFiles | Where-Object { $_.Name -ieq 'ChineseSimplified.isl' }) + @($langFiles | Where-Object { $_.Name -ine 'ChineseSimplified.isl' })
-foreach ($language in $candidatesZh) {
-    $raw = Get-Content -LiteralPath $language.FullName -Raw
-    if ($raw -match '(?im)^\s*LanguageID\s*=\s*\$0804\s*$') { $zh = $language; break }
+if ($useVendor) {
+    Copy-Item -LiteralPath $vendorZh -Destination $expectedZh -Force
+    Write-Host "Verified upstream Simplified Chinese translation: SHA256 $expectedHash"
+} else {
+    # Fallback never consumes an unverified community file. Signed Default.isl
+    # remains the baseline; our own short Chinese overrides are merged on top.
+    Write-Warning 'Verified upstream Chinese file unavailable; using signed Default.isl and original QuickSnap Chinese wizard labels.'
+    if (!(Test-Path $fallbackZh -PathType Leaf)) { throw 'Local Chinese fallback resource missing' }
+    $raw = Get-Content -LiteralPath $fallbackZh -Raw -Encoding utf8
+    if ($raw -notmatch '(?im)^\s*LanguageID\s*=\s*\$0804\s*$') { throw 'Local Chinese fallback metadata invalid' }
+    Copy-Item -LiteralPath $fallbackZh -Destination $expectedZh -Force
 }
-if (!$zh) {
-    Write-Host ('Official language basenames: ' + (($langFiles | ForEach-Object { $_.Name }) -join ', '))
-    throw 'Official Simplified Chinese LanguageID $0804 not found in the verified 6.7.4 distribution.'
-}
-if ($zh.FullName -ine $expectedZh) { Copy-Item -LiteralPath $zh.FullName -Destination $expectedZh -Force }
-Write-Host "Official Simplified Chinese language verified: $($zh.Name), SHA256 $((Get-FileHash $expectedZh -Algorithm SHA256).Hash)"
 $root = Split-Path -Parent $PSScriptRoot
 $dist = Join-Path $root 'dist'
 New-Item -ItemType Directory -Path $dist -Force | Out-Null

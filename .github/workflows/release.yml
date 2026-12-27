@@ -4,6 +4,12 @@ on:
     tags:
       - 'v[0-9]*'
   workflow_dispatch:
+    inputs:
+      publish:
+        description: '仅获得维护者明确授权后才公开发布二进制资产'
+        type: boolean
+        required: true
+        default: false
 permissions:
   contents: read
 jobs:
@@ -78,8 +84,12 @@ jobs:
             "$hash  $name"
           }
           $lines | Set-Content -Path dist/SHA256SUMS.txt -Encoding ascii
-      - name: 创建正式 GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: 默认仅构建和验证
+        if: github.event_name != 'workflow_dispatch' || inputs.publish != true
+        shell: pwsh
+        run: Write-Host '默认构建自检完成，不上传任何二进制发行资产。'
+      - name: 仅在明确授权后创建 GitHub Release
+        if: github.event_name == 'workflow_dispatch' && inputs.publish == true && startsWith(github.ref, 'refs/tags/v')
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}

@@ -1,5 +1,5 @@
 ﻿#ifndef MyAppVersion
-  #define MyAppVersion "1.0.0"
+  #define MyAppVersion "1.0.1"
 #endif
 [Setup]
 AppId={{B8F5C0F7-06BA-45B0-AC24-71A79DFFD5E2}
@@ -40,7 +40,7 @@ UsePreviousAppDir=yes
 SetupLogging=yes
 
 [Languages]
-Name: "chinesesimp"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
+Name: "chinesesimp"; MessagesFile: "compiler:Default.isl,compiler:Languages\ChineseSimplified.isl"
 
 [Tasks]
 Name: "startmenuicon"; Description: "在开始菜单创建 QuickSnap 公开版快捷方式"

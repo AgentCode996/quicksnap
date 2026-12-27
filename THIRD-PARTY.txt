@@ -6,3 +6,5 @@ QuickSnap public edition third-party notices
 - Inno Setup 6.7.4, by Jordan Russell and Martijn Laan; compiler used only in Windows CI for generated installation packages. Official license: https://raw.githubusercontent.com/jrsoftware/issrc/is-6_7_4/license.txt ; official project: https://jrsoftware.org/inno-setup. Its copyrights and notices remain intact; compiler installer not redistributed.
 - Application icons are original QuickSnap artwork.
 The PolyForm Noncommercial license applies to QuickSnap-owned source only, not to third-party software.
+
+- Simplified Chinese installer localization: original source file from official Inno Setup fixed commit c2913c993858a781fcb455bac8b8949c1c366cb8, maintained by Zhenghan Yang / Kira. Verbatim vendor file and hash in installer/languages/. See its provenance and third-party/InnoSetup-6.7.4-LICENSE.txt and third-party/InnoSetup-ChineseSimplified-MIT-LICENSE.txt. These third-party licenses do NOT change QuickSnap-owned source license (PolyForm Noncommercial).
