@@ -263,7 +263,7 @@ func drawMain(dc uintptr) {
 	txt(dc, image.Rect(32, 70, r.Dx()-20, 104), "截图 · 标注 · 压缩 · 动图 · 可选离线 OCR", sub, hfont, 0x24)
 	fill(dc, image.Rect(30, 115, r.Dx()-30, 185), card)
 	txt(dc, image.Rect(45, 125, r.Dx()-40, 157), status, fg, hfont, 0x24)
-	txt(dc, image.Rect(45, 153, r.Dx()-40, 183), "Ctrl + Alt + A   截图    |    Ctrl + Alt + G   录制 / 停止", sub, hfont, 0x24)
+	txt(dc, image.Rect(45, 153, r.Dx()-40, 183), "Ctrl+Alt+A 截图 | Ctrl+Alt+G 录制/停止", sub, hfont, 0x24)
 	buttons = []button{{image.Rect(30, 195, 230, 235), "区域截图", func() { startSelection("shot", true) }}, {image.Rect(245, 195, 445, 235), "区域录制", func() {
 		if recording {
 			finishGIF()
