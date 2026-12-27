@@ -191,13 +191,15 @@ func loadConfig() {
 	var a struct {
 		Config
 		Startup      bool
-		UpdateSource string
+		UpdateSource *string
 		OCRExePath   string
 	}
 	if b, e := os.ReadFile(filepath.Join(cfgDir, "config.json")); e == nil && json.Unmarshal(b, &a) == nil {
 		cfg = a.Config
 		startup = a.Startup
-		updateSource = a.UpdateSource
+		if a.UpdateSource != nil {
+			updateSource = migrateUpdateSource(*a.UpdateSource)
+		}
 		ocrExePath = a.OCRExePath
 	}
 	cfg.sanitize()

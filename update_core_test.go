@@ -55,8 +55,21 @@ func TestPreferSetupAndKeepZIPFallback(t *testing.T) {
 }
 
 func TestPublicReleaseAssetURL(t *testing.T) {
-	got := publicAssetURL("AgentCode996/quicksnap-public", "v1.0.1", "QuickSnap-v1.0.1-Windows-x64.zip")
-	if got != "https://github.com/AgentCode996/quicksnap-public/releases/download/v1.0.1/QuickSnap-v1.0.1-Windows-x64.zip" {
+	got := publicAssetURL("AgentCode996/quicksnap", "v1.0.1", "QuickSnap-v1.0.1-Windows-x64.zip")
+	if got != "https://github.com/AgentCode996/quicksnap/releases/download/v1.0.1/QuickSnap-v1.0.1-Windows-x64.zip" {
 		t.Fatal(got)
+	}
+}
+
+func TestFormerPublicRepoMigration(t *testing.T) {
+	for _, old := range []string{"https://github.com/AgentCode996/quicksnap-public", "https://github.com/agentcode996/QUICKSNAP-PUBLIC.git/", " https://github.com/AgentCode996/quicksnap-public "} {
+		if got := migrateUpdateSource(old); got != defaultUpdateSource {
+			t.Fatalf("migration: %q", got)
+		}
+	}
+	for _, unchanged := range []string{"", "https://github.com/AgentCode996/quicksnap", "https://github.com/another/quicksnap-public", "https://example.com/quicksnap-public", "https://github.com/AgentCode996/quicksnap-public?custom=1"} {
+		if got := migrateUpdateSource(unchanged); got != unchanged {
+			t.Fatalf("unexpected change: %q", got)
+		}
 	}
 }

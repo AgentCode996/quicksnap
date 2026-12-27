@@ -106,6 +106,7 @@ func updateWndProc(h uintptr, m uint32, wp, lp uintptr) uintptr {
 				msg("仅接受 HTTPS 更新清单地址")
 				return 0
 			}
+			s = migrateUpdateSource(s)
 			updateSource = s
 			saveConfig()
 			if wp&0xffff == 102 {

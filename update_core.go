@@ -9,7 +9,7 @@ import (
 	"strings"
 )
 
-const defaultUpdateSource = "https://github.com/AgentCode996/quicksnap-public"
+const defaultUpdateSource = "https://github.com/AgentCode996/quicksnap"
 
 var githubPart = regexp.MustCompile(`^[A-Za-z0-9_.-]+$`)
 
@@ -23,6 +23,16 @@ func githubRepo(source string) (string, bool) {
 		return "", false
 	}
 	return parts[0] + "/" + strings.TrimSuffix(parts[1], ".git"), true
+}
+
+// Migrate only the former public repository alias, not user-defined update
+// sources or an explicitly empty source (updates disabled).
+func migrateUpdateSource(source string) string {
+	repo, ok := githubRepo(strings.TrimSpace(source))
+	if ok && strings.EqualFold(repo, "AgentCode996/quicksnap-public") {
+		return defaultUpdateSource
+	}
+	return source
 }
 func parseChecksum(raw, filename string) (string, error) {
 	var result string
