@@ -82,7 +82,7 @@ func toggleMinimizedStartup() {
 	invalidate(hwnd)
 }
 func closeMain() {
-	if !traySettings.hideOnClose(addTray()) {
+	if !traySettings.CloseToTray || !traySettings.hideOnClose(addTray()) {
 		requestExit()
 		return
 	}
@@ -105,17 +105,20 @@ func closeMain() {
 }
 
 func requestExit() {
-	if busy {
+	switch decideAppExit(busy, recording) {
+	case exitBlockedBusy:
 		msg("正在识别文字、保存录制或处理更新，请等待完成后再退出。")
 		return
-	}
-	if recording && !confirm("正在录制。确定退出并丢弃尚未保存的录制吗？") {
-		return
+	case exitConfirmRecording:
+		if !confirm("正在录制。确定退出并丢弃尚未保存的录制吗？") {
+			return
+		}
 	}
 	shutdownApp()
 }
 
 func shutdownApp() {
+	closeRecordingSettings()
 	closeWindowPicker()
 	if recording {
 		discardActiveRecording()
@@ -152,14 +155,14 @@ func handleTray(event uintptr) {
 			id    uintptr
 			label string
 		}{
-			{1, "打开 QuickSnap"}, {2, "立即截图"}, {3, gifLabel}, {6, "窗口截图"}, {7, "窗口录制"},
+			{1, "打开 QuickSnap"}, {2, "立即截图"}, {3, gifLabel}, {6, "窗口截图"}, {7, "窗口录制"}, {8, "全屏截图（全部显示器）"}, {9, "全屏录制（全部显示器）"},
 			{4, "设置"}, {5, "退出"},
 		} {
 			if item.id == 5 {
 				call(u, "AppendMenuW", menu, 0x800, 0, 0)
 			}
 			flags := uintptr(0)
-			if (item.id == 2 || item.id == 3 || item.id == 6 || item.id == 7) && (overlay != 0 || editor != 0 || pickerHandle != 0 || busy || (recording && (item.id == 2 || item.id == 6 || item.id == 7))) {
+			if (item.id == 2 || item.id == 3 || item.id == 6 || item.id == 7 || item.id == 8 || item.id == 9) && (overlay != 0 || editor != 0 || pickerHandle != 0 || recordingSettingsHandle != 0 || busy || (recording && item.id != 3)) {
 				flags = 1
 			}
 			call(u, "AppendMenuW", menu, flags, item.id, w(item.label))
@@ -188,6 +191,12 @@ func handleTray(event uintptr) {
 			startWindowScreenshot()
 		case 7:
 			startWindowRecording()
+		case 8:
+			time.Sleep(120 * time.Millisecond)
+			startFullScreenshot()
+		case 9:
+			time.Sleep(120 * time.Millisecond)
+			startFullRecording()
 		}
 	}
 }

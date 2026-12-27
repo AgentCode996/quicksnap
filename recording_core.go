@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"image"
 	"image/color"
-	"image/color/palette"
+
 	"image/draw"
 	"image/png"
 	"io"
@@ -28,9 +28,13 @@ type recordingSpool struct {
 	count         int
 	width, height int
 	end           time.Duration
+	preferences   recordingPreferences
 }
 
 func newRecordingSpool(root string) (*recordingSpool, error) {
+	return newRecordingSpoolWithPreferences(root, defaultRecordingPreferences())
+}
+func newRecordingSpoolWithPreferences(root string, pref recordingPreferences) (*recordingSpool, error) {
 	if err := os.MkdirAll(root, 0700); err != nil {
 		return nil, err
 	}
@@ -43,7 +47,7 @@ func newRecordingSpool(root string) (*recordingSpool, error) {
 		os.RemoveAll(d)
 		return nil, err
 	}
-	return &recordingSpool{dir: d, times: f}, nil
+	return &recordingSpool{dir: d, times: f, preferences: pref.normalized()}, nil
 }
 func (s *recordingSpool) discard() {
 	if s == nil {
@@ -69,7 +73,8 @@ func (s *recordingSpool) appendFrame(im image.Image, elapsed time.Duration) erro
 		return err
 	}
 	encoder := png.Encoder{CompressionLevel: png.BestSpeed}
-	scaled := resizeLimit(im, 960, 640)
+	w, h := s.preferences.frameBounds(im.Bounds())
+	scaled := resizeLimit(im, w, h)
 	if s.count == 0 {
 		s.width, s.height = scaled.Bounds().Dx(), scaled.Bounds().Dy()
 	}
@@ -140,8 +145,8 @@ func (s *recordingSpool) eachFrame(fn func(int, time.Duration) error) error {
 			}
 		}
 		delay := t - prev
-		if delay < 20*time.Millisecond {
-			delay = 20 * time.Millisecond
+		if delay < time.Millisecond {
+			delay = time.Millisecond
 		}
 		if err = fn(i, delay); err != nil {
 			return err
@@ -207,8 +212,9 @@ func (s *recordingSpool) encodeGIF(w io.Writer) error {
 	b.WriteString("GIF89a")
 	binary.Write(b, binary.LittleEndian, uint16(width))
 	binary.Write(b, binary.LittleEndian, uint16(height))
-	b.Write([]byte{0xf7, 0, 0}) // 256-entry global color table
-	for _, c := range palette.Plan9 {
+	pal, bits := s.preferences.gifPalette()
+	b.Write([]byte{byte(0xf0 | bits - 1), 0, 0})
+	for _, c := range pal {
 		r, g, v, _ := c.RGBA()
 		b.Write([]byte{byte(r >> 8), byte(g >> 8), byte(v >> 8)})
 	}
@@ -218,16 +224,25 @@ func (s *recordingSpool) encodeGIF(w io.Writer) error {
 	if _, e = w.Write(b.Bytes()); e != nil {
 		return e
 	}
+	var gifElapsed time.Duration
+	var gifTicks int64
 	e = s.eachFrame(func(i int, d time.Duration) error {
 		src, err := s.readFrame(i)
 		if err != nil {
 			return err
 		}
-		p := palFrame(src)
+		p := image.NewPaletted(src.Bounds(), pal)
+		draw.FloydSteinberg.Draw(p, p.Bounds(), src, src.Bounds().Min)
 		if p.Bounds().Dx() != width || p.Bounds().Dy() != height {
 			return fmt.Errorf("recording frame dimensions changed")
 		}
-		ticks := int64((d + 5*time.Millisecond) / (10 * time.Millisecond))
+		gifElapsed += d
+		targetTicks := int64((gifElapsed + 5*time.Millisecond) / (10 * time.Millisecond))
+		ticks := targetTicks - gifTicks
+		if ticks < 1 {
+			ticks = 1
+		}
+		gifTicks += ticks
 		for ticks > 0 {
 			delay := ticks
 			if delay > 65535 {
@@ -242,11 +257,11 @@ func (s *recordingSpool) encodeGIF(w io.Writer) error {
 			if _, err = w.Write(ctl[:]); err != nil {
 				return err
 			}
-			if _, err = w.Write([]byte{8}); err != nil {
+			if _, err = w.Write([]byte{byte(bits)}); err != nil {
 				return err
 			}
 			blocks := &gifBlocks{w: w}
-			l := lzw.NewWriter(blocks, lzw.LSB, 8)
+			l := lzw.NewWriter(blocks, lzw.LSB, bits)
 			for y := 0; y < height; y++ {
 				if _, err = l.Write(p.Pix[y*p.Stride : y*p.Stride+width]); err != nil {
 					l.Close()
@@ -282,12 +297,12 @@ func (s *recordingSpool) concatManifest() (string, error) {
 	_, e = fmt.Fprintln(f, "ffconcat version 1.0")
 	if e == nil {
 		e = s.eachFrame(func(i int, d time.Duration) error {
-			_, err := fmt.Fprintf(f, "file '%s'\nduration %.3f\n", s.name(i), d.Seconds())
+			_, err := fmt.Fprintf(f, "file '%s'\noption framerate 1000\nduration %.3f\n", s.name(i), d.Seconds())
 			return err
 		})
 	}
 	if e == nil {
-		_, e = fmt.Fprintf(f, "file '%s'\n", s.name(s.count-1))
+		_, e = fmt.Fprintf(f, "file '%s'\noption framerate 1000\n", s.name(s.count-1))
 	}
 	if ce := f.Close(); e == nil {
 		e = ce
@@ -295,5 +310,8 @@ func (s *recordingSpool) concatManifest() (string, error) {
 	return p, e
 }
 func recordingMP4Args(manifest, output string) []string {
-	return []string{"-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-f", "concat", "-safe", "1", "-i", manifest, "-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2", "-r", "5", "-an", "-c:v", "libx264", "-preset", "veryfast", "-threads", "2", "-pix_fmt", "yuv420p", "-movflags", "+faststart", output}
+	return recordingMP4ArgsWithPreferences(manifest, output, defaultRecordingPreferences())
+}
+func recordingMP4ArgsWithPreferences(manifest, output string, pref recordingPreferences) []string {
+	return []string{"-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-f", "concat", "-safe", "0", "-protocol_whitelist", "file", "-i", manifest, "-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2", "-fps_mode", "vfr", "-enc_time_base", "1:1000", "-video_track_timescale", "1000", "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", pref.crf(), "-threads", "2", "-pix_fmt", "yuv420p", "-movflags", "+faststart", output}
 }

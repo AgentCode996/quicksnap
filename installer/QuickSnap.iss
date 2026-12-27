@@ -1,5 +1,5 @@
 ﻿#ifndef MyAppVersion
-  #define MyAppVersion "1.0.11"
+  #define MyAppVersion "1.0.12"
 #endif
 [Setup]
 AppId={{B8F5C0F7-06BA-45B0-AC24-71A79DFFD5E2}
@@ -49,6 +49,7 @@ Name: "desktopicon"; Description: "在桌面创建 QuickSnap 公开版快捷方�
 [Files]
 Source: "..\QuickSnap.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\Help.html"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\CHANGELOG.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\THIRD-PARTY.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
@@ -114,6 +115,7 @@ begin
   end;
   if not (KnownBackup('QuickSnap.exe', OldDir, BackupDir) and
           KnownBackup('README.md', OldDir, BackupDir) and
+          KnownBackup('Help.html', OldDir, BackupDir) and
           KnownBackup('CHANGELOG.md', OldDir, BackupDir) and
           KnownBackup('THIRD-PARTY.txt', OldDir, BackupDir) and
           KnownBackup('LICENSE', OldDir, BackupDir) and

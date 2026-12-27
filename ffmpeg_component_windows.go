@@ -81,7 +81,7 @@ func configureMP4Component() {
 		state("正在取消 MP4 组件下载…")
 		return
 	}
-	if busy || recording || overlay != 0 || editor != 0 || pickerHandle != 0 {
+	if busy || recording || overlay != 0 || editor != 0 || pickerHandle != 0 || recordingSettingsHandle != 0 {
 		return
 	}
 	if ffmpegArchiveExists(cfgDir) && !confirm("已发现本机 MP4 编码组件缓存。每次使用均重新核对编码程序固定 SHA256。\n是否重新下载该组件（约 114 MB）？选“否”将保留现有组件。") {

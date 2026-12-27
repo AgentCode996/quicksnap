@@ -264,17 +264,15 @@ func drawMain(dc uintptr) {
 	fill(dc, image.Rect(30, 115, r.Dx()-30, 185), card)
 	txt(dc, image.Rect(45, 125, r.Dx()-40, 157), status, fg, hfont, 0x24)
 	txt(dc, image.Rect(45, 153, r.Dx()-40, 183), "Ctrl + Alt + A   截图    |    Ctrl + Alt + G   录制 / 停止", sub, hfont, 0x24)
-	buttons = []button{{image.Rect(30, 203, 230, 253), "区域截图", func() { startSelection("shot", true) }}, {image.Rect(245, 203, 445, 253), "区域录制", func() {
+	buttons = []button{{image.Rect(30, 195, 230, 235), "区域截图", func() { startSelection("shot", true) }}, {image.Rect(245, 195, 445, 235), "区域录制", func() {
 		if recording {
 			finishGIF()
 		} else {
 			startSelection("gif", true)
 		}
-	}}, {image.Rect(30, 270, 230, 316), "窗口截图", startWindowScreenshot}, {image.Rect(245, 270, 445, 316), "窗口录制", startWindowRecording}, {image.Rect(30, 335, 230, 381), "主题：" + map[string]string{"dark": "深色", "light": "浅色", "system": "跟随系统"}[cfg.Theme], theme}, {image.Rect(245, 335, 445, 381), "开机启动：" + map[bool]string{true: "开", false: "关"}[startup], setStartup}, {image.Rect(30, 394, 230, 440), "帮助 / 使用手册", func() {
-		msg("快捷键截图时先冻结屏幕，可保留右键菜单。拖动选择区域，再使用标注、复制原图/压缩、另存或文字识别。区域录制用 Ctrl+Alt+G 手动停止，可保存 GIF 或 MP4；首次 MP4 可确认下载并启用编码组件。离线 OCR 需自行从官方来源安装 Tesseract 和 chi_sim/eng 语言包。")
-	}}, {image.Rect(245, 394, 445, 440), "版本与更新", func() {
+	}}, {image.Rect(30, 245, 230, 285), "窗口截图", startWindowScreenshot}, {image.Rect(245, 245, 445, 285), "窗口录制", startWindowRecording}, {image.Rect(30, 295, 230, 335), "全屏截图", startFullScreenshot}, {image.Rect(245, 295, 445, 335), "全屏录制", startFullRecording}, {image.Rect(30, 345, 230, 385), "主题：" + map[string]string{"dark": "深色", "light": "浅色", "system": "跟随系统"}[cfg.Theme], theme}, {image.Rect(245, 345, 445, 385), "开机启动：" + map[bool]string{true: "开", false: "关"}[startup], setStartup}, {image.Rect(30, 395, 230, 435), "帮助 / 使用手册", openUserGuide}, {image.Rect(245, 395, 445, 435), "版本与更新", func() {
 		openUpdate()
-	}}, {image.Rect(30, 453, 230, 499), "关闭到托盘：" + onOff(traySettings.CloseToTray), toggleCloseToTray}, {image.Rect(245, 453, 445, 499), "启动时隐藏：" + onOff(traySettings.MinimizedStartup), toggleMinimizedStartup}, {image.Rect(30, 510, 445, 550), componentButtonLabel(), configureMP4Component}}
+	}}, {image.Rect(30, 445, 230, 485), "关闭到托盘：" + onOff(traySettings.CloseToTray), toggleCloseToTray}, {image.Rect(245, 445, 445, 485), "启动时隐藏：" + onOff(traySettings.MinimizedStartup), toggleMinimizedStartup}, {image.Rect(30, 495, 230, 535), "录制设置", openRecordingSettings}, {image.Rect(245, 495, 445, 535), componentButtonLabel(), configureMP4Component}}
 	for j, b := range buttons {
 		drawButton(dc, b, j < 2)
 	}
@@ -288,7 +286,7 @@ func virtualScreen() image.Rectangle {
 	return image.Rect(x, y, x+a, y+b)
 }
 func startSelection(m string, hide bool) {
-	if overlay != 0 || editor != 0 || pickerHandle != 0 || recording || busy {
+	if overlay != 0 || editor != 0 || pickerHandle != 0 || recordingSettingsHandle != 0 || recording || busy {
 		return
 	}
 	wasVisible := call(u, "IsWindowVisible", hwnd) != 0
@@ -616,7 +614,7 @@ func wndProc(h uintptr, m uint32, wp, lp uintptr) uintptr {
 		dc := call(u, "BeginPaint", h, ptr(&ps))
 		if h == indicator {
 			fill(dc, client(h), rgb(29, 38, 55))
-			txt(dc, client(h), fmt.Sprintf("● 录制 %02d s  ·  停止 Ctrl+Alt+G", int(time.Since(recStart).Seconds())), rgb(255, 255, 255), hfont, 0x25)
+			txt(dc, client(h), recordingIndicatorText(), rgb(255, 255, 255), hfont, 0x25)
 		} else if h == overlay {
 			drawOverlay(dc)
 		} else if h == editor && base != nil {
@@ -835,6 +833,7 @@ func main() {
 		return
 	}
 	loadConfig()
+	loadRecordingPrefs()
 	for _, name := range []string{mainClass, overlayClass, editClass, indicatorClass} {
 		register(name)
 	}
@@ -878,7 +877,7 @@ func hiddenCommand(name string, args ...string) *exec.Cmd {
 
 func showIndicator(r image.Rectangle) {
 	v := virtualScreen()
-	width, height := 300, 44
+	width, height := 430, 44
 	points := []image.Point{image.Pt(v.Min.X+8, v.Min.Y+8), image.Pt(v.Max.X-width-8, v.Min.Y+8), image.Pt(v.Min.X+8, v.Max.Y-height-48), image.Pt(v.Max.X-width-8, v.Max.Y-height-48)}
 	for _, p := range points {
 		rr := image.Rect(p.X, p.Y, p.X+width, p.Y+height)
@@ -888,13 +887,10 @@ func showIndicator(r image.Rectangle) {
 		}
 	}
 	if indicator == 0 {
-		p := points[0]
+		p := image.Pt(8, 8) // primary display fallback for full-screen capture
 		indicator = window(indicatorClass, "区域录制", 0x80000000, 0x08000088, p.X, p.Y, width, height)
 		if indicator != 0 {
-			if call(u, "SetWindowDisplayAffinity", indicator, 0x11) == 0 {
-				call(u, "DestroyWindow", indicator)
-				indicator = 0
-			}
+			call(u, "SetWindowDisplayAffinity", indicator, 0x11) // older Windows may record visible timer; never hide it
 		}
 	}
 	if indicator != 0 {

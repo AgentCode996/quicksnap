@@ -63,7 +63,7 @@ jobs:
           $package = "QuickSnap-$tag-Windows-x64.zip"
           $root = "stage/QuickSnap-$env:VERSION"
           New-Item -ItemType Directory -Force $root, dist | Out-Null
-          $files = @('QuickSnap.exe','README.md','CHANGELOG.md','THIRD-PARTY.txt','LICENSE','NOTICE')
+          $files = @('QuickSnap.exe','README.md','Help.html','CHANGELOG.md','THIRD-PARTY.txt','LICENSE','NOTICE')
           foreach($file in $files){ Copy-Item $file $root }
           Copy-Item third-party $root -Recurse
           Compress-Archive -Path $root -DestinationPath "dist/$package" -CompressionLevel Optimal

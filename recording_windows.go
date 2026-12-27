@@ -36,10 +36,10 @@ func beginRecording(r image.Rectangle) {
 	beginRecordingSource(r, func() (image.Image, error) { return capture(r) })
 }
 func beginRecordingSource(r image.Rectangle, source func() (image.Image, error)) {
-	if recording || busy || pickerHandle != 0 || source == nil {
+	if recording || busy || pickerHandle != 0 || recordingSettingsHandle != 0 || source == nil {
 		return
 	}
-	spool, e := newRecordingSpool(filepath.Join(os.TempDir(), "QuickSnap-recordings"))
+	spool, e := newRecordingSpoolWithPreferences(filepath.Join(os.TempDir(), "QuickSnap-recordings"), recordingPrefs)
 	if e != nil {
 		msg("无法创建录制临时目录：" + e.Error())
 		return
@@ -61,7 +61,7 @@ func beginRecordingSource(r image.Rectangle, source func() (image.Image, error))
 	state("区域录制中 · Ctrl+Alt+G 停止")
 	call(u, "SetWindowTextW", hwnd, w("QuickSnap · 区域录制 0 秒"))
 	showIndicator(r)
-	if indicator == 0 || call(u, "SetTimer", hwnd, 2, 200, 0) == 0 {
+	if indicator == 0 || call(u, "SetTimer", hwnd, 2, spool.preferences.timerMillis(), 0) == 0 {
 		discardActiveRecording()
 		if gifWasVisible {
 			call(u, "ShowWindow", hwnd, 9)
@@ -135,15 +135,23 @@ func finishRecording(reason string) {
 		return
 	}
 	exportRecording = s
-	state("录制结束 · 选择保存 GIF 或 MP4")
+	state(fmt.Sprintf("录制结束 · %d×%d，实际 %.1f / 目标 %d FPS", s.width, s.height, measuredFPS(s.count, s.end), s.preferences.FPS))
 	chooseRecordingExport()
 }
 
 func recordingSavePath() (string, string, bool, bool) {
 	buf := make([]uint16, 1024)
-	copy(buf, syscall.StringToUTF16("QuickSnap-"+time.Now().Format("20060102-150405")+".gif"))
+	pref := recordingPrefs
+	if exportRecording != nil {
+		pref = exportRecording.preferences
+	}
+	index := uint32(1)
+	if pref.Format == "mp4" {
+		index = 2
+	}
+	copy(buf, syscall.StringToUTF16("QuickSnap-"+time.Now().Format("20060102-150405")+"."+pref.Format))
 	filters := utf16.Encode([]rune("GIF 动图 (*.gif)\x00*.gif\x00MP4 视频 (*.mp4)\x00*.mp4\x00\x00"))
-	o := ofn{Owner: hwnd, Filter: ptr(&filters[0]), FilterIndex: 1, File: ptr(&buf[0]), MaxFile: uint32(len(buf)), Title: w("保存录制：选择 GIF 或 MP4"), Flags: 0x800 | 2 | 0x80000 | 0x8}
+	o := ofn{Owner: hwnd, Filter: ptr(&filters[0]), FilterIndex: index, File: ptr(&buf[0]), MaxFile: uint32(len(buf)), Title: w("保存录制：选择 GIF 或 MP4"), Flags: 0x800 | 2 | 0x80000 | 0x8}
 	o.Size = uint32(unsafe.Sizeof(o))
 	if call(cm, "GetSaveFileNameW", ptr(&o)) == 0 {
 		return "", "", false, false
@@ -305,7 +313,7 @@ func encodeRecordingTo(s *recordingSpool, p, ext, ffmpeg string, overwrite bool)
 		if err != nil {
 			return err
 		}
-		cmd := hiddenCommand(ffmpeg, recordingMP4Args(manifest, temp)...)
+		cmd := hiddenCommand(ffmpeg, recordingMP4ArgsWithPreferences(manifest, temp, s.preferences)...)
 		cmd.Dir = s.dir
 		e = cmd.Run()
 		if e != nil {
@@ -400,4 +408,12 @@ func beginWindowRecording(target captureWindowTarget) {
 		return
 	}
 	beginRecordingSource(r, func() (image.Image, error) { return captureWindow(target) })
+}
+
+func recordingIndicatorText() string {
+	if activeRecording == nil {
+		return "录制 · 点击停止"
+	}
+	t := time.Since(recStart)
+	return fmt.Sprintf("● %02ds  实际 %.1f / 目标 %d FPS · 点击停止", int(t.Seconds()), measuredFPS(activeRecording.count, t), activeRecording.preferences.FPS)
 }

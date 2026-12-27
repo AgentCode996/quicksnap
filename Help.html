@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>QuickSnap 轻截使用手册</title><style>
+:root{color-scheme:light dark;--bg:#f6f7fa;--surface:#fff;--text:#182637;--muted:#415466;--accent:#1769aa;--line:#d6dee8} @media(prefers-color-scheme:dark){:root{--bg:#141b26;--surface:#202b39;--text:#eff4fa;--muted:#bdcbdc;--accent:#82bdff;--line:#405269}}
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{background:var(--bg);color:var(--text);font:16px/1.75 "Microsoft YaHei UI","PingFang SC",sans-serif;margin:0}.wrap{max-width:1100px;margin:28px auto;padding:30px 5%;background:var(--surface);border:1px solid var(--line);border-radius:14px}h1{font-size:30px;margin-top:0;color:var(--accent)}h2{font-size:24px;margin-top:35px;border-bottom:1px solid var(--line);padding-bottom:8px}h3{font-size:19px}a{color:var(--accent);overflow-wrap:anywhere}table{border-collapse:collapse;width:100%;margin:16px 0}th,td{padding:11px;border:1px solid var(--line);text-align:left;vertical-align:top}th{background:var(--bg)}nav{padding:16px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}nav ul{margin:6px 0;padding-left:23px}li{margin:6px 0}code{overflow-wrap:anywhere}img{max-width:100%;height:auto}@media(max-width:650px){.wrap{margin:0;padding:20px;border:none;border-radius:0}table{font-size:14px}td,th{padding:7px}h1{font-size:25px}} @media print{body,.wrap{background:white;color:black}.wrap{border:0}nav{display:none}}
+</style></head><body><main class="wrap"><h1 id="quicksnap-轻截--使用手册">QuickSnap 轻截 · 使用手册</h1>
+<p><strong>适用版本：v1.0.12（Windows
+x64）</strong>。部分机器的实际兼容性需以本机测试为准。本工具面向本地截图、标注、压缩复制、离线文字识别和录屏，不将截图或视频上传到云端。</p>
+<h2 id="1-安装与快速开始">1. 安装与快速开始</h2>
+<ol type="1">
+<li>从 <a
+href="https://github.com/AgentCode996/quicksnap/releases">正式发行页</a>
+获取维护者已发布的安装包或便携包。使用 SHA256SUMS.txt
+核对下载文件，未取得正式发行的版本不应从陌生站点下载安装。</li>
+<li>双击
+Setup.exe，按中文安装向导安装至当前用户目录；可选择桌面及开始菜单快捷方式。便携包完整解压后打开
+QuickSnap.exe。公开版和其他安装版本使用独立配置，注意不要混装。</li>
+<li>打开程序，先试一次
+<strong>Ctrl+Alt+A</strong>：按快捷键冻结画面、按左键拖动范围，在编辑器点击“原图”复制，再到目标应用粘贴。</li>
+<li>要录屏，先打开“录制设置”选择参数，按 <strong>Ctrl+Alt+G</strong>
+框选区域；完成后再次按该键或点击浮动录制状态条，选择保存位置和 GIF/MP4
+格式。</li>
+</ol>
+<p>如果快捷键无法使用，也可以从主窗口或通知区域右键菜单启动对应功能。</p>
+<h2 id="2-功能与操作">2. 功能与操作</h2>
+<table>
+<thead>
+<tr class="header">
+<th>功能</th>
+<th>操作</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>区域截图</td>
+<td>Ctrl+Alt+A，拖动矩形框选。先打开右键菜单，再按快捷键，可保留瞬时菜单画面。Esc
+取消选区。</td>
+</tr>
+<tr class="even">
+<td>窗口截图</td>
+<td>点击“窗口截图”，在列表选择目标窗口并确认。</td>
+</tr>
+<tr class="odd">
+<td>全屏截图</td>
+<td>点击“全屏截图”，捕获全部显示器构成的虚拟桌面，随后打开编辑器。</td>
+</tr>
+<tr class="even">
+<td>标注</td>
+<td>选择矩形、箭头或画笔，在截图上拖动绘制；可撤销。</td>
+</tr>
+<tr class="odd">
+<td>原图复制</td>
+<td>保留像素尺寸，复制图片至剪贴板。</td>
+</tr>
+<tr class="even">
+<td>压缩复制</td>
+<td>自动比较实际编码 PNG/JPEG
+的大小，必要时调整尺寸和质量。粘贴后的体积仍取决于目标应用是否重新编码。</td>
+</tr>
+<tr class="odd">
+<td>压缩文件</td>
+<td>复制压缩后的图片文件，用于支持文件粘贴的应用；与复制图片数据不同。</td>
+</tr>
+<tr class="even">
+<td>图片保存</td>
+<td>编辑器点击“保存”，选择 PNG 路径。</td>
+</tr>
+<tr class="odd">
+<td>OCR</td>
+<td>编辑器点击“文字”，在截图中点击或拖选词块，Ctrl+C
+复制所选文字，亦可复制全文。</td>
+</tr>
+<tr class="even">
+<td>区域录制</td>
+<td>Ctrl+Alt+G 或点击“区域录制”，框选范围后开始录制。</td>
+</tr>
+<tr class="odd">
+<td>窗口录制</td>
+<td>点击“窗口录制”，选择目标窗口，锁定该窗口采集。</td>
+</tr>
+<tr class="even">
+<td>全屏录制</td>
+<td>点击“全屏录制”，捕获全部显示器。录制前关闭不想被录到的私人窗口。</td>
+</tr>
+<tr class="odd">
+<td>停止录制</td>
+<td>再次按 Ctrl+Alt+G 或点击浮动状态条，随后保存 GIF 或
+MP4；取消保存时请确认是否丢弃。</td>
+</tr>
+<tr class="even">
+<td>主题</td>
+<td>主窗口切换浅色、深色或跟随系统。</td>
+</tr>
+</tbody>
+</table>
+<p>窗口捕获只尝试获取所选窗口自身内容，不会因窗口最小化、关闭、标题变更或捕获失败而偷偷切换到背后的桌面。某些硬件加速、受保护或无响应的窗口可能无法捕获，属于安全边界；可对自己有权限的普通可见内容改用区域模式。</p>
+<h2 id="3-录制设置">3. 录制设置</h2>
+<p>录制前点击主窗口“录制设置”。参数保存后用于下一次录制，停止后可在保存对话框改变实际输出格式。</p>
+<table>
+<thead>
+<tr class="header">
+<th>参数</th>
+<th>选项及说明</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>默认格式</td>
+<td>GIF 动图、MP4 视频。GIF 无需额外组件；MP4 需要本机可用的
+FFmpeg。</td>
+</tr>
+<tr class="even">
+<td>输出分辨率</td>
+<td>轻量 960×640、原始尺寸（安全上限）、480p 854×480、720p
+1280×720、1080p 1920×1080、自定义宽高。</td>
+</tr>
+<tr class="odd">
+<td>自定义</td>
+<td>宽、高分别 16–4096
+像素，为输出的最大范围。输出保持来源比例，不强制拉伸、不放大小画面；竖屏预设对应旋转长短边。原始模式受最大边长
+4096 及约 830 万像素安全上限约束。</td>
+</tr>
+<tr class="even">
+<td>目标帧率</td>
+<td>5、10、15、24、30、60
+FPS；这是采集目标而非性能保证，实际帧率显示在录制状态条。</td>
+</tr>
+<tr class="odd">
+<td>画质 / 大小</td>
+<td>较小文件、均衡、较高画质；GIF 主要影响颜色数量，MP4
+主要影响编码质量与文件大小。</td>
+</tr>
+</tbody>
+</table>
+<p><strong>建议设置：</strong></p>
+<ul>
+<li>低性能电脑、操作步骤 GIF：轻量、5–10 FPS、均衡或较小文件。</li>
+<li>普通演示录像：MP4、720p、15–30 FPS、均衡。</li>
+<li>界面细节、文字清晰度优先：MP4、1080p、适当帧率、较高画质；仍需检查实际结果。</li>
+<li>60 FPS 或高分辨率将明显增加 CPU、磁盘及编码负担；GIF
+的高帧率还受播放器影响。若实际 FPS
+明显低于目标，请降低分辨率或帧率。</li>
+</ul>
+<p>录制没有固定 15
+秒时长限制。仅记录画面，不录音；请主动停止。录制帧暂存在当前用户的本机临时目录，空间不足（低于
+512
+MB）或采集错误时停止并允许保存已有内容。长录制仍可能消耗大量磁盘空间，保存时应给输出文件预留额外空间。</p>
+<h3 id="mp4-编码组件">MP4 编码组件</h3>
+<p>第一次保存 MP4 或点击“MP4 编码组件”时，可明确确认下载固定版本、固定
+SHA256 的本机组件；也可自行选择从可信来源安装的
+ffmpeg.exe。程序不自动安装来源不明的程序，也不修改系统
+PATH。组件不可用时仍可使用内置 GIF 编码。</p>
+<p>下载来源是 <a href="https://ffmpeg.org/download.html">FFmpeg
+官网推荐的 Windows 构建</a> 中的 <a
+href="https://www.gyan.dev/ffmpeg/builds/">Gyan.dev</a>，详细组件来源、校验及第三方许可证见项目说明和
+THIRD-PARTY.txt。实际旧 CPU 能力由本机组件自检确认。</p>
+<h2 id="4-离线文字识别">4. 离线文字识别</h2>
+<p>公开版不捆绑第三方 OCR 引擎，也不自动下载
+OCR。尚未安装时，其他截图和录制功能仍可正常使用。</p>
+<ol type="1">
+<li>参照 <a
+href="https://tesseract-ocr.github.io/tessdoc/Installation.html">Tesseract
+官方安装说明</a> 安装可信 Windows 引擎。</li>
+<li>在其 tessdata 目录安装简体中文 chi_sim 与英文 eng 语言数据；可从 <a
+href="https://github.com/tesseract-ocr/tessdata_fast">官方语言数据仓库</a>
+获取。</li>
+<li>截图后点击“文字”；首次未自动找到时，按提示选取已安装的
+tesseract.exe。</li>
+<li>在原图中点击、拖选识别出的词块，然后 Ctrl+C，或复制全文。按 Esc
+或选标注工具可退出 OCR 选择模式。</li>
+</ol>
+<p>文字识别以词块为单位，不保证逐字选取；识别结果可能有错，尤其是细小文字、工程数字及符号，请人工复核。图像通过标准输入传给本地引擎，不创建永久
+OCR 截图。</p>
+<h2 id="5-托盘关闭和开机启动">5. 托盘、关闭和开机启动</h2>
+<ul>
+<li>“关闭到托盘：开”时点击主窗口右上角
+X，程序隐藏但保持快捷键可用；“关”时 X 请求退出，不再继续常驻。</li>
+<li>在系统通知区（必要时展开隐藏图标箭头）单击 QuickSnap
+图标恢复主窗口；右键可以截图、录制、打开设置或退出。</li>
+<li>用户主动退出才是真正停止后台进程；录制中退出会询问是否丢弃未保存录制，导出或识别忙碌时等待完成。</li>
+<li>不用重复启动软件：已有实例时，重复打开会尝试恢复原实例。</li>
+<li>“开机启动”与“启动时隐藏”可分别开关。默认不开机自动启动。安装升级前先在托盘菜单选择“退出”，不能只关窗口。</li>
+</ul>
+<h2 id="6-版本信息更新与许可">6. 版本信息、更新与许可</h2>
+<p>主窗口底部显示当前版本号；点击“版本与更新”查询正式版本、阅读发行信息，并决定是否下载。更新走匿名
+HTTPS 默认公开仓库，下载后校验
+SHA256，再由用户自行运行，不自动执行安装器。可查看 <a
+href="https://github.com/AgentCode996/quicksnap/releases">历史版本</a>
+和 <a href="CHANGELOG.md">CHANGELOG</a>。</p>
+<p>许可证以 <a href="LICENSE">LICENSE</a>
+正式文本为准。个人及符合许可的非商业使用可按条款使用；其他商业使用须另行取得权利人许可。第三方程序与数据保留各自许可。</p>
+<h2 id="7-常见问题">7. 常见问题</h2>
+<table>
+<thead>
+<tr class="header">
+<th>问题</th>
+<th>建议解决方法</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>快捷键没反应</td>
+<td>检查通知区域进程及主窗口状态。其他工具占用 Ctrl+Alt+A/G
+时先关闭冲突软件或使用主窗口按钮。</td>
+</tr>
+<tr class="even">
+<td>无法找到窗口、捕获黑屏或纯色</td>
+<td>先恢复目标窗口为正常状态；受保护、权限隔离或特定 GPU
+窗口可能不支持原生捕获。不要绕过安全限制。</td>
+</tr>
+<tr class="odd">
+<td>截图选区跨屏不准</td>
+<td>检查 Windows
+多屏排列、缩放比例；记录系统版本、缩放和显示器排列后反馈。</td>
+</tr>
+<tr class="even">
+<td>录制停不下来</td>
+<td>使用 Ctrl+Alt+G
+或持续显示的录制状态条，必要时先确认软件尚在运行；不要随意杀死进程，否则可能丢失录制。</td>
+</tr>
+<tr class="odd">
+<td>录制掉帧、文件很大</td>
+<td>降至轻量、5–15 FPS
+或较小文件；释放本机磁盘空间，避免同时运行高负载程序。</td>
+</tr>
+<tr class="even">
+<td>MP4 无法编码</td>
+<td>通过组件入口重新校验安装，或选择自备可信 FFmpeg；可改存 GIF。</td>
+</tr>
+<tr class="odd">
+<td>OCR 无文本或乱码</td>
+<td>确认可信引擎及 chi_sim/eng
+数据，选择清晰、未遮挡截图；识别结果均需核对。</td>
+</tr>
+<tr class="even">
+<td>安装升级失败</td>
+<td>确保完全退出已运行的
+QuickSnap，检查当前用户写权限和磁盘空间；保留现有用户配置。</td>
+</tr>
+<tr class="odd">
+<td>临时录制残留</td>
+<td>正常保存或明确丢弃会清理；如果断电或强制结束，先退出所有 QuickSnap
+实例，再检查当前用户临时目录中的
+QuickSnap-recordings/recording-*。删除相应残留即放弃未保存录制，不应清理其他应用文件。</td>
+</tr>
+</tbody>
+</table>
+<h2 id="8-实际界面截图待补">8. 实际界面截图待补</h2>
+<p>以下为真实 Windows
+验收取图清单，<strong>尚未插图，不代表实机验收已通过</strong>。仅使用无私人信息的合成测试内容。</p>
+<ul class="task-list">
+<li><label><input type="checkbox" />主界面（浅色 / 深色）</label></li>
+<li><label><input
+type="checkbox" />托盘右键菜单及关闭到托盘开关</label></li>
+<li><label><input type="checkbox" />区域框选冻结右键菜单</label></li>
+<li><label><input
+type="checkbox" />截图编辑器（矩形、箭头、画笔、撤销、压缩复制）</label></li>
+<li><label><input type="checkbox" />窗口选择器和全屏截图</label></li>
+<li><label><input type="checkbox" />OCR
+词块识别及原图拖选高亮</label></li>
+<li><label><input
+type="checkbox" />录制设置界面（格式、分辨率、FPS、画质）</label></li>
+<li><label><input type="checkbox" />录制状态条（计时及实际 / 目标
+FPS）</label></li>
+<li><label><input type="checkbox" />停止后 GIF / MP4
+保存对话框</label></li>
+<li><label><input
+type="checkbox" />版本与更新界面及正式安装器向导</label></li>
+</ul>
+</main></body></html>
