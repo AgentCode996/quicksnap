@@ -295,5 +295,5 @@ func (s *recordingSpool) concatManifest() (string, error) {
 	return p, e
 }
 func recordingMP4Args(manifest, output string) []string {
-	return []string{"-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-f", "concat", "-safe", "1", "-i", manifest, "-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2", "-r", "5", "-an", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-movflags", "+faststart", output}
+	return []string{"-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-f", "concat", "-safe", "1", "-i", manifest, "-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2", "-r", "5", "-an", "-c:v", "libx264", "-preset", "veryfast", "-threads", "2", "-pix_fmt", "yuv420p", "-movflags", "+faststart", output}
 }

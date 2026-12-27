@@ -107,11 +107,12 @@ func captureWindowWithTimeout(t captureWindowTarget, allowOwn bool, timeout time
 		return nil, fmt.Errorf("上一次窗口捕获尚未完成，请稍后重试")
 	}
 	done := make(chan windowCaptureResult, 1)
+	deadline := time.Now().Add(timeout)
 	go func() {
 		runtime.LockOSThread()
 		defer runtime.UnlockOSThread()
-		defer func() { <-windowCaptureSlot }()
-		im, e := printSelectedWindow(t, allowOwn)
+		im, e := printSelectedWindow(t, allowOwn, deadline)
+		<-windowCaptureSlot
 		done <- windowCaptureResult{im, e}
 	}()
 	timer := time.NewTimer(timeout)
@@ -123,46 +124,66 @@ func captureWindowWithTimeout(t captureWindowTarget, allowOwn bool, timeout time
 		return nil, fmt.Errorf("目标窗口未及时返回图像，已停止捕获")
 	}
 }
-func printSelectedWindow(t captureWindowTarget, allowOwn bool) (*image.RGBA, error) {
-	bounds, e := targetBounds(t, allowOwn)
-	if e != nil {
-		return nil, e
+func printSelectedWindow(t captureWindowTarget, allowOwn bool, deadline time.Time) (*image.RGBA, error) {
+	// PrintWindow(flag=0) is the standard whole-window path (WM_PRINT/
+	// WM_PRINTCLIENT). Modern composited apps may need PW_RENDERFULLCONTENT.
+	// Only retry this second target-local mode when the target explicitly
+	// reports no display-affinity protection. Neither asks for screen pixels.
+	var last error
+	for _, flags := range []uintptr{0, 2} {
+		if time.Now().After(deadline) {
+			return nil, fmt.Errorf("窗口捕获超时")
+		}
+		bounds, e := targetBounds(t, allowOwn)
+		if e != nil {
+			return nil, e
+		}
+		if flags == 2 {
+			var affinity uint32
+			if call(u, "GetWindowDisplayAffinity", t.HWND, ptr(&affinity)) == 0 || affinity != 0 {
+				return nil, fmt.Errorf("无法确认窗口捕获保护状态，未尝试其他模式：%v", last)
+			}
+		}
+		var reply uintptr
+		if call(u, "SendMessageTimeoutW", t.HWND, 0, 0, 0, 0x23, 250, ptr(&reply)) == 0 {
+			return nil, fmt.Errorf("目标窗口未及时响应，未开始捕获")
+		}
+		rgba, captureErr := renderSelectedWindow(t, bounds, flags)
+		next, e := targetBounds(t, allowOwn)
+		if e != nil {
+			return nil, e
+		}
+		if next.Size() != bounds.Size() {
+			return nil, fmt.Errorf("窗口在捕获过程中改变大小，请重试")
+		}
+		if captureErr == nil {
+			return rgba, nil
+		}
+		last = captureErr
 	}
-	// Preflight the message queue without sending content or requesting rendering.
-	var reply uintptr
-	if call(u, "SendMessageTimeoutW", t.HWND, 0, 0, 0, 0x23, 250, ptr(&reply)) == 0 {
-		return nil, fmt.Errorf("目标窗口未及时响应，未开始捕获")
-	}
+	return nil, fmt.Errorf("应用无法完整绘制所选窗口（%v），未使用屏幕回退", last)
+}
+
+func renderSelectedWindow(t captureWindowTarget, bounds image.Rectangle, flags uintptr) (*image.RGBA, error) {
 	canvas, e := newSurface(0, bounds.Dx(), bounds.Dy())
 	if e != nil {
 		return nil, e
 	}
 	defer canvas.close()
-	// Distinct initial color permits detecting a successful return that did
-	// not actually paint the bitmap (known for some hardware-rendered windows).
 	pix := canvas.pixels()
 	for p := 0; p < len(pix); p += 4 {
 		pix[p], pix[p+1], pix[p+2], pix[p+3] = 0xc3, 0x5a, 0xa5, 0
 	}
-	// PW_RENDERFULLCONTENT: ask the chosen window to render only itself.
-	if call(u, "PrintWindow", t.HWND, canvas.dc, 2) == 0 {
-		return nil, fmt.Errorf("应用不支持原生窗口捕获")
-	}
-	next, e := targetBounds(t, allowOwn)
-	if e != nil {
-		return nil, e
-	}
-	if next.Size() != bounds.Size() {
-		return nil, fmt.Errorf("窗口在捕获过程中改变大小，请重试")
+	if call(u, "PrintWindow", t.HWND, canvas.dc, flags) == 0 {
+		return nil, fmt.Errorf("PrintWindow 模式 %d 不支持", flags)
 	}
 	rgba, e := canvas.rgba()
 	if e != nil {
 		return nil, e
 	}
 	if uniformImage(rgba) {
-		return nil, fmt.Errorf("目标窗口返回纯色或受限画面，未使用屏幕回退")
+		return nil, fmt.Errorf("PrintWindow 模式 %d 返回纯色或受限画面", flags)
 	}
-	// Treat the sentinel in a significant fraction of the image as incomplete.
 	sentinel := 0
 	for p := 0; p < len(rgba.Pix); p += 4 {
 		if rgba.Pix[p] == 0xa5 && rgba.Pix[p+1] == 0x5a && rgba.Pix[p+2] == 0xc3 {
@@ -170,7 +191,7 @@ func printSelectedWindow(t captureWindowTarget, allowOwn bool) (*image.RGBA, err
 		}
 	}
 	if sentinel > bounds.Dx()*bounds.Dy()/100 {
-		return nil, fmt.Errorf("应用没有完整绘制窗口，无法安全捕获")
+		return nil, fmt.Errorf("应用没有完整绘制窗口")
 	}
 	return rgba, nil
 }

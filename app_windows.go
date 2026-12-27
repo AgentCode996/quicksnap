@@ -271,14 +271,14 @@ func drawMain(dc uintptr) {
 			startSelection("gif", true)
 		}
 	}}, {image.Rect(30, 270, 230, 316), "窗口截图", startWindowScreenshot}, {image.Rect(245, 270, 445, 316), "窗口录制", startWindowRecording}, {image.Rect(30, 335, 230, 381), "主题：" + map[string]string{"dark": "深色", "light": "浅色", "system": "跟随系统"}[cfg.Theme], theme}, {image.Rect(245, 335, 445, 381), "开机启动：" + map[bool]string{true: "开", false: "关"}[startup], setStartup}, {image.Rect(30, 394, 230, 440), "帮助 / 使用手册", func() {
-		msg("快捷键截图时先冻结屏幕，可保留右键菜单。拖动选择区域，再使用标注、复制原图/压缩、另存或文字识别。区域录制用 Ctrl+Alt+G 手动停止，可保存 GIF 或 MP4；MP4 需自行安装 FFmpeg。离线 OCR 需自行从官方来源安装 Tesseract 和 chi_sim/eng 语言包。")
+		msg("快捷键截图时先冻结屏幕，可保留右键菜单。拖动选择区域，再使用标注、复制原图/压缩、另存或文字识别。区域录制用 Ctrl+Alt+G 手动停止，可保存 GIF 或 MP4；首次 MP4 可确认下载并启用编码组件。离线 OCR 需自行从官方来源安装 Tesseract 和 chi_sim/eng 语言包。")
 	}}, {image.Rect(245, 394, 445, 440), "版本与更新", func() {
 		openUpdate()
-	}}, {image.Rect(30, 453, 230, 499), "关闭到托盘：" + onOff(traySettings.CloseToTray), toggleCloseToTray}, {image.Rect(245, 453, 445, 499), "启动时隐藏：" + onOff(traySettings.MinimizedStartup), toggleMinimizedStartup}}
+	}}, {image.Rect(30, 453, 230, 499), "关闭到托盘：" + onOff(traySettings.CloseToTray), toggleCloseToTray}, {image.Rect(245, 453, 445, 499), "启动时隐藏：" + onOff(traySettings.MinimizedStartup), toggleMinimizedStartup}, {image.Rect(30, 510, 445, 550), componentButtonLabel(), configureMP4Component}}
 	for j, b := range buttons {
 		drawButton(dc, b, j < 2)
 	}
-	txt(dc, image.Rect(30, 517, r.Dx()-30, 549), "v"+Version+"   ·   本地处理，无截图上传", sub, hfont, 0x24)
+	txt(dc, image.Rect(30, 560, r.Dx()-30, 590), "v"+Version+"   ·   本地处理，无截图上传", sub, hfont, 0x24)
 }
 func virtualScreen() image.Rectangle {
 	x := int(int32(call(u, "GetSystemMetrics", 76)))
@@ -746,6 +746,15 @@ func wndProc(h uintptr, m uint32, wp, lp uintptr) uintptr {
 			recordFrame()
 		}
 		return 0
+	case ffmpegProgressMessage:
+		showFFmpegProgress()
+		return 0
+	case ffmpegInstallPhaseDone:
+		clearFFmpegInstallContext()
+		return 0
+	case ffmpegInstallDoneMessage:
+		showFFmpegInstallResult()
+		return 0
 	case recordingDoneMessage:
 		showRecordingExportResult()
 		return 0
@@ -832,7 +841,7 @@ func main() {
 	initUpdateClass()
 	hfont = call(g, "CreateFontW", i(-18), 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 5, 0, w("Microsoft YaHei UI"))
 	titleFont = call(g, "CreateFontW", i(-30), 0, 0, 0, 700, 0, 0, 0, 1, 0, 0, 5, 0, w("Microsoft YaHei UI"))
-	hwnd = window(mainClass, "QuickSnap 轻截 · 公开版", 0x00CA0000, 0, 100, 70, 500, 620)
+	hwnd = window(mainClass, "QuickSnap 轻截 · 公开版", 0x00CA0000, 0, 100, 35, 500, 665)
 	if hwnd == 0 {
 		return
 	}

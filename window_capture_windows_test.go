@@ -9,13 +9,28 @@ import (
 	"unsafe"
 )
 
+func paintSyntheticWindow(h, dc uintptr) {
+	r := client(h)
+	fill(dc, r, rgb(40, 130, 50))
+	fill(dc, image.Rect(0, 0, r.Dx()/2, r.Dy()), rgb(210, 30, 80))
+}
+
 var syntheticWindowProc = syscall.NewCallback(func(h uintptr, m uint32, wp, lp uintptr) uintptr {
 	switch m {
 	case 0x0317, 0x0318: // WM_PRINT, WM_PRINTCLIENT
-		r := client(h)
-		fill(wp, r, rgb(40, 130, 50))
-		fill(wp, image.Rect(0, 0, r.Dx()/2, r.Dy()), rgb(210, 30, 80))
+		paintSyntheticWindow(h, wp)
 		return 0
+	case 0x000F: // real WM_PAINT: render the visible backing window, not just WM_PRINT
+		var ps paint
+		dc := call(u, "BeginPaint", h, ptr(&ps))
+		paintSyntheticWindow(h, dc)
+		call(u, "EndPaint", h, ptr(&ps))
+		return 0
+	case 0x0005: // resized backing surface must be painted again
+		call(u, "InvalidateRect", h, 0, 0)
+		return 0
+	case 0x0014:
+		return 1
 	case 0x0010:
 		call(u, "DestroyWindow", h)
 		return 0
@@ -48,6 +63,8 @@ func TestNativeWindowCaptureSynthetic(t *testing.T) {
 			return
 		}
 		call(u, "ShowWindow", h, 4)
+		call(u, "RedrawWindow", h, 0, 0, 0x101)
+		call(syscall.NewLazyDLL("dwmapi.dll"), "DwmFlush")
 		ready <- h
 		var m message
 		for int32(call(u, "GetMessageW", ptr(&m), 0, 0, 0)) > 0 {
@@ -106,6 +123,8 @@ func TestNativeWindowCaptureSynthetic(t *testing.T) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
+	call(u, "RedrawWindow", h, 0, 0, 0x101)
+	call(syscall.NewLazyDLL("dwmapi.dll"), "DwmFlush")
 	resized, e := captureWindowWithTimeout(target, true, 2*time.Second)
 	if e != nil {
 		t.Fatalf("capture resized window: %v", e)

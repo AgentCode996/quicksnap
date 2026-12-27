@@ -1,6 +1,8 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"image"
 	"io"
@@ -20,6 +22,9 @@ var recordingSource func() (image.Image, error)
 var exportRecording *recordingSpool
 var recordingExportResult = make(chan error, 1)
 var recordingOutput string
+var reinstallRecordingComponent bool
+var manualRecordingComponent bool
+var errRecordingComponent = errors.New("MP4 编码组件验证失败")
 
 func recordingSpace(path string) bool {
 	var available uint64
@@ -165,7 +170,7 @@ func recordingSavePath() (string, string, bool, bool) {
 }
 func selectRecordingFFmpeg() (string, bool) {
 	// Never run a PATH candidate or download a dependency automatically.
-	msg("MP4 需要你自行从可信来源安装 FFmpeg（ffmpeg.org/download.html）。请选择该安装目录中的 ffmpeg.exe。GIF 无须任何额外组件。")
+	msg("如果已经自行安装可信 FFmpeg，可选择本地 ffmpeg.exe。GIF 无需任何额外组件。")
 	buf := make([]uint16, 1024)
 	filters := utf16.Encode([]rune("FFmpeg (ffmpeg.exe)\x00ffmpeg.exe\x00\x00"))
 	o := ofn{Owner: hwnd, Filter: ptr(&filters[0]), FilterIndex: 1, File: ptr(&buf[0]), MaxFile: uint32(len(buf)), Title: w("选择你已安装的 FFmpeg"), Flags: 0x800 | 0x1000 | 0x8 | 0x80000}
@@ -204,17 +209,75 @@ func chooseRecordingExport() {
 			continue
 		}
 		ff := ""
+		managed := false
+		install := false
+		installCtx := context.Background()
 		if ext == ".mp4" {
-			ff, ok = selectRecordingFFmpeg()
-			if !ok {
-				continue
+			if reinstallRecordingComponent {
+				if !recordingSpace(cfgDir) {
+					msg("剩余磁盘空间不足 512 MB。可保存 GIF。")
+					continue
+				}
+				managed = true
+				install = true
+				installCtx = startFFmpegInstallContext()
+			} else if manualRecordingComponent {
+				ff, ok = selectRecordingFFmpeg()
+				if !ok {
+					manualRecordingComponent = false
+					continue
+				}
+			} else if ffmpegArchiveExists(cfgDir) {
+				managed = true
+			} else if confirmFFmpegInstall() {
+				if !recordingSpace(cfgDir) {
+					msg("剩余磁盘空间不足 512 MB。可保存 GIF。")
+					continue
+				}
+				managed = true
+				install = true
+				installCtx = startFFmpegInstallContext()
+			} else {
+				if !confirm("不在线安装组件。是否选择你已经安装的本地 FFmpeg？选“否”可返回 GIF/MP4 保存类型。") {
+					continue
+				}
+				ff, ok = selectRecordingFFmpeg()
+				if !ok {
+					continue
+				}
 			}
 		}
+		reinstallRecordingComponent = false
+		manualRecordingComponent = false
 		state("正在保存录制，请等待…")
 		s := exportRecording
 		recordingOutput = p
 		go func() {
-			e := encodeRecordingTo(s, p, ext, ff, overwrite)
+			var e error
+			if install {
+				e = installFFmpegComponent(installCtx, cfgDir, reportFFmpegProgress)
+			}
+			cleanup := func() {}
+			if e == nil && managed {
+				ff, cleanup, e = prepareManagedFFmpeg(cfgDir, reportFFmpegProgress)
+				if e == nil {
+					e = verifyManagedEncoder(installCtx, ff)
+				}
+			}
+			if install && e == nil {
+				e = installCtx.Err()
+			}
+			if e != nil && managed {
+				e = fmt.Errorf("%w：%v", errRecordingComponent, e)
+			}
+			if install {
+				call(u, "PostMessageW", hwnd, ffmpegInstallPhaseDone, 0, 0)
+			}
+			if e == nil {
+				reportFFmpegProgress("正在编码录制，请等待…")
+				e = encodeRecordingTo(s, p, ext, ff, overwrite)
+			}
+			cleanup()
 			recordingExportResult <- e
 			call(u, "PostMessageW", hwnd, recordingDoneMessage, 0, 0)
 		}()
@@ -287,12 +350,26 @@ func showRecordingExportResult() {
 	var e error
 	select {
 	case e = <-recordingExportResult:
+		clearFFmpegInstallContext()
 	default:
 		return
 	}
 	if e != nil {
 		state("保存录制失败")
-		if confirm("保存录制失败：" + e.Error() + "\n是否重新选择保存位置或 GIF 格式？选择“否”将丢弃本次临时录制。") {
+		if errors.Is(e, errRecordingComponent) && ffmpegArchiveExists(cfgDir) {
+			if confirm("MP4 组件无法使用：" + e.Error() + "\n是否重新下载安装？本次录制仍保留。") {
+				if confirmFFmpegInstall() {
+					reinstallRecordingComponent = true
+					chooseRecordingExport()
+					return
+				}
+			} else if confirm("是否选择已安装的本地 FFmpeg？选“否”可返回保存 GIF。") {
+				manualRecordingComponent = true
+				chooseRecordingExport()
+				return
+			}
+		}
+		if confirm("保存录制失败：" + e.Error() + "\n是否重新选择保存位置或 GIF 格式？选择“否”将丢弃本次临时录制。若组件校验失败，请先保存 GIF，再在主窗口重新安装 MP4 编码组件。") {
 			chooseRecordingExport()
 			return
 		}

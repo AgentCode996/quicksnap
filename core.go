@@ -14,7 +14,7 @@ import (
 	"math"
 )
 
-const Version = "1.0.10"
+const Version = "1.0.11"
 const Product = "QuickSnap 轻截公开版"
 
 type Config struct {

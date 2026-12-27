@@ -58,14 +58,45 @@ func TestRecordingSpoolLongGIF(t *testing.T) {
 	}
 }
 func TestRecordingMP4Synthetic(t *testing.T) {
-	ff, e := exec.LookPath("ffmpeg")
-	if e != nil {
-		t.Skip("ffmpeg unavailable")
+	var ff, probe string
+	var e error
+	if archive := os.Getenv("QUICKSNAP_TEST_FFMPEG_ARCHIVE"); archive != "" {
+		// Test-only explicit path. Verify the exact pinned archive before executing
+		// any Windows binary. No download or desktop capture in this test.
+		dir := t.TempDir()
+		var cleanup func()
+		ff, cleanup, e = prepareVerifiedFFmpegFile(archive, dir, ffmpegArchiveSHA)
+		if e != nil {
+			t.Fatal(e)
+		}
+		defer cleanup()
+		f, z, err := verifiedFFmpegZip(archive, ffmpegArchiveSHA)
+		if err != nil {
+			t.Fatal(err)
+		}
+		probe = filepath.Join(filepath.Dir(ff), "ffprobe.exe")
+		err = extractFFmpegMember(z, "ffmpeg-"+ffmpegVersion+"-essentials_build/bin/ffprobe.exe", probe, ffmpegExeLimit)
+		f.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = verifyComponentFile(probe, ffprobeExeSHA, ffprobeExeSize); err != nil {
+			t.Fatal(err)
+		}
+		if err = checkFFmpegPE(probe); err != nil {
+			t.Fatal(err)
+		}
+	} else {
+		ff, e = exec.LookPath("ffmpeg")
+		if e != nil {
+			t.Skip("ffmpeg unavailable")
+		}
+		probe, e = exec.LookPath("ffprobe")
+		if e != nil {
+			t.Skip("ffprobe unavailable")
+		}
 	}
-	probe, e := exec.LookPath("ffprobe")
-	if e != nil {
-		t.Skip("ffprobe unavailable")
-	}
+
 	s, e := newRecordingSpool(t.TempDir())
 	if e != nil {
 		t.Fatal(e)
